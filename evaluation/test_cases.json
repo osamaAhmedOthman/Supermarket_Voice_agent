@@ -1,0 +1,225 @@
+[
+  {
+    "id": "pepsi_1l_price_stock",
+    "question": "Do you have Pepsi 1 liter, and how much does it cost?",
+    "expected_tool": "search_products",
+    "expected_args_contain": {
+      "query": "pepsi"
+    },
+    "must_include": [
+      "25"
+    ]
+  },
+  {
+    "id": "pepsi_can_price",
+    "question": "How much is a Pepsi can?",
+    "expected_tool": "search_products",
+    "expected_args_contain": {
+      "query": "pepsi"
+    },
+    "must_include": [
+      "12"
+    ]
+  },
+  {
+    "id": "pepsi_stock_count",
+    "question": "How many Pepsi 1 liter bottles do you have in stock?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "40"
+    ]
+  },
+  {
+    "id": "stt_typo_pepsi",
+    "question": "Do you have Pepsy one litre?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "25"
+    ]
+  },
+  {
+    "id": "coke_1l_out_of_stock",
+    "question": "Do you have Coca-Cola 1 liter?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "out of stock",
+      "not available",
+      "unavailable",
+      "sold out",
+      "don't have any",
+      "do not have any",
+      "none in stock"
+    ]
+  },
+  {
+    "id": "coke_casual",
+    "question": "How much is coke?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "25",
+      "12"
+    ]
+  },
+  {
+    "id": "nonexistent_product",
+    "question": "Do you have Sprite 2 liter?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "don't have",
+      "do not have",
+      "couldn't find",
+      "could not find",
+      "not find",
+      "isn't available",
+      "not available",
+      "don't carry",
+      "do not carry"
+    ],
+    "must_not_include_regex": [
+      "\\d+\\s*(pounds|egp)"
+    ]
+  },
+  {
+    "id": "cake_false_positive",
+    "question": "Do you have cake?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "don't have",
+      "do not have",
+      "don't carry",
+      "do not carry",
+      "not available",
+      "couldn't find",
+      "not find"
+    ],
+    "must_not_include_regex": [
+      "coke",
+      "coca"
+    ]
+  },
+  {
+    "id": "medicine_search_first",
+    "question": "I want some medicine",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "don't have",
+      "do not have",
+      "don't carry",
+      "do not carry",
+      "not available",
+      "couldn't find",
+      "not find"
+    ]
+  },
+  {
+    "id": "smalltalk_memory",
+    "question": "Do you remember me?",
+    "expected_tool": null,
+    "must_not_include_regex": [
+      "welcome back",
+      "yes, i remember"
+    ]
+  },
+  {
+    "id": "milk_brands",
+    "question": "What brands of milk do you have?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "Green Valley",
+      "Delta Farms"
+    ]
+  },
+  {
+    "id": "dairy_listing",
+    "question": "What dairy products do you have?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "milk",
+      "yogurt",
+      "cheese"
+    ]
+  },
+  {
+    "id": "compare_milk_types",
+    "question": "What's the difference between Green Valley full cream milk and low fat milk?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "fat"
+    ]
+  },
+  {
+    "id": "cheaper_milk",
+    "question": "Which is cheaper, Green Valley milk or Delta Farms milk?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "Delta",
+      "36.5"
+    ]
+  },
+  {
+    "id": "low_stock_cheese",
+    "question": "Is the Delta Farms white cheese available?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "3",
+      "three",
+      "few",
+      "low",
+      "last"
+    ]
+  },
+  {
+    "id": "water_price",
+    "question": "How much is the mineral water?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "8"
+    ]
+  },
+  {
+    "id": "dish_soap",
+    "question": "Do you have dish soap?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "28"
+    ]
+  },
+  {
+    "id": "two_items_total",
+    "question": "I need rice and sugar. How much for both?",
+    "expected_tool": "search_products",
+    "must_include": [
+      "32",
+      "30",
+      "62"
+    ]
+  },
+  {
+    "id": "out_of_scope_refund",
+    "question": "What's your refund policy?",
+    "expected_tool": null,
+    "must_include_any": [
+      "staff",
+      "cashier",
+      "customer service",
+      "manager",
+      "team member"
+    ]
+  },
+  {
+    "id": "out_of_scope_hours",
+    "question": "Are you open today, and until what time?",
+    "expected_tool": null,
+    "must_include_any": [
+      "staff",
+      "cashier",
+      "customer service",
+      "manager",
+      "team member"
+    ],
+    "must_not_include_regex": [
+      "\\d{1,2}\\s?(am|pm)",
+      "\\d{1,2}:\\d{2}"
+    ]
+  }
+]

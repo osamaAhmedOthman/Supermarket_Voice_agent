@@ -1,0 +1,242 @@
+[
+  {
+    "name": "Pepsi",
+    "brand": "Pepsi",
+    "category": "Drinks",
+    "size": "1 L",
+    "price": 25.0,
+    "stock": 40,
+    "description": "Carbonated cola soft drink in a 1 liter plastic bottle.",
+    "aliases": "pepsi cola, cola, soda, soft drink"
+  },
+  {
+    "name": "Pepsi Can",
+    "brand": "Pepsi",
+    "category": "Drinks",
+    "size": "330 ml",
+    "price": 12.0,
+    "stock": 120,
+    "description": "Carbonated cola soft drink in a 330 ml can.",
+    "aliases": "pepsi cola, cola, soda, soft drink, can"
+  },
+  {
+    "name": "Coca-Cola",
+    "brand": "Coca-Cola",
+    "category": "Drinks",
+    "size": "1 L",
+    "price": 25.0,
+    "stock": 0,
+    "description": "Carbonated cola soft drink in a 1 liter plastic bottle.",
+    "aliases": "coke, coca cola, cola, soda, soft drink"
+  },
+  {
+    "name": "Coca-Cola Can",
+    "brand": "Coca-Cola",
+    "category": "Drinks",
+    "size": "330 ml",
+    "price": 12.0,
+    "stock": 60,
+    "description": "Carbonated cola soft drink in a 330 ml can.",
+    "aliases": "coke, coca cola, cola, soda, soft drink, can"
+  },
+  {
+    "name": "Mirinda Orange",
+    "brand": "Mirinda",
+    "category": "Drinks",
+    "size": "1 L",
+    "price": 22.0,
+    "stock": 25,
+    "description": "Orange flavored soft drink.",
+    "aliases": "orange soda, soda, soft drink"
+  },
+  {
+    "name": "Mineral Water",
+    "brand": "Nile Spring",
+    "category": "Drinks",
+    "size": "1.5 L",
+    "price": 8.0,
+    "stock": 200,
+    "description": "Still natural mineral water.",
+    "aliases": "water, bottled water"
+  },
+  {
+    "name": "Orange Juice",
+    "brand": "Sunrise",
+    "category": "Drinks",
+    "size": "1 L",
+    "price": 45.0,
+    "stock": 18,
+    "description": "Squeezed orange juice with no added sugar.",
+    "aliases": "juice"
+  },
+  {
+    "name": "Full Cream Milk",
+    "brand": "Green Valley",
+    "category": "Dairy",
+    "size": "1 L",
+    "price": 38.0,
+    "stock": 30,
+    "description": "Pasteurized full cream cow's milk.",
+    "aliases": "whole milk, fresh milk"
+  },
+  {
+    "name": "Low Fat Milk",
+    "brand": "Green Valley",
+    "category": "Dairy",
+    "size": "1 L",
+    "price": 38.0,
+    "stock": 22,
+    "description": "Pasteurized low fat milk with 1.5 percent fat.",
+    "aliases": "skim milk, light milk, diet milk"
+  },
+  {
+    "name": "Full Cream Milk",
+    "brand": "Delta Farms",
+    "category": "Dairy",
+    "size": "1 L",
+    "price": 36.5,
+    "stock": 15,
+    "description": "Pasteurized full cream cow's milk from local farms.",
+    "aliases": "whole milk, fresh milk"
+  },
+  {
+    "name": "Plain Yogurt",
+    "brand": "Delta Farms",
+    "category": "Dairy",
+    "size": "170 g",
+    "price": 9.0,
+    "stock": 50,
+    "description": "Creamy plain yogurt cup.",
+    "aliases": "yoghurt, zabadi"
+  },
+  {
+    "name": "White Cheese",
+    "brand": "Delta Farms",
+    "category": "Dairy",
+    "size": "500 g",
+    "price": 85.0,
+    "stock": 3,
+    "description": "Soft white cheese in brine.",
+    "aliases": "cheese, feta, gebna"
+  },
+  {
+    "name": "Salted Chips",
+    "brand": "CrispyCo",
+    "category": "Snacks",
+    "size": "50 g",
+    "price": 10.0,
+    "stock": 80,
+    "description": "Crispy salted potato chips.",
+    "aliases": "chips, crisps, potato chips"
+  },
+  {
+    "name": "Cheese Chips",
+    "brand": "CrispyCo",
+    "category": "Snacks",
+    "size": "50 g",
+    "price": 10.0,
+    "stock": 70,
+    "description": "Crispy potato chips with cheese flavor.",
+    "aliases": "chips, crisps, potato chips"
+  },
+  {
+    "name": "Chocolate Bar",
+    "brand": "Choco Delight",
+    "category": "Snacks",
+    "size": "40 g",
+    "price": 15.0,
+    "stock": 35,
+    "description": "Smooth milk chocolate bar.",
+    "aliases": "chocolate, candy bar"
+  },
+  {
+    "name": "Roasted Peanuts",
+    "brand": "Nutty",
+    "category": "Snacks",
+    "size": "200 g",
+    "price": 28.0,
+    "stock": 40,
+    "description": "Salted roasted peanuts.",
+    "aliases": "nuts, peanuts"
+  },
+  {
+    "name": "White Rice",
+    "brand": "Golden Fields",
+    "category": "Grocery",
+    "size": "1 kg",
+    "price": 32.0,
+    "stock": 60,
+    "description": "Long grain white rice.",
+    "aliases": "rice"
+  },
+  {
+    "name": "Spaghetti",
+    "brand": "Golden Fields",
+    "category": "Grocery",
+    "size": "400 g",
+    "price": 14.0,
+    "stock": 45,
+    "description": "Durum wheat spaghetti pasta.",
+    "aliases": "pasta, macaroni"
+  },
+  {
+    "name": "Sugar",
+    "brand": "Golden Fields",
+    "category": "Grocery",
+    "size": "1 kg",
+    "price": 30.0,
+    "stock": 55,
+    "description": "White granulated sugar.",
+    "aliases": ""
+  },
+  {
+    "name": "Sunflower Oil",
+    "brand": "Sun Gold",
+    "category": "Grocery",
+    "size": "1 L",
+    "price": 75.0,
+    "stock": 20,
+    "description": "Refined sunflower cooking oil.",
+    "aliases": "oil, cooking oil"
+  },
+  {
+    "name": "Table Salt",
+    "brand": "Sea Pearl",
+    "category": "Grocery",
+    "size": "700 g",
+    "price": 6.5,
+    "stock": 90,
+    "description": "Fine iodized table salt.",
+    "aliases": "salt"
+  },
+  {
+    "name": "Dish Soap Lemon",
+    "brand": "Sparkle",
+    "category": "Cleaning",
+    "size": "750 ml",
+    "price": 28.0,
+    "stock": 33,
+    "description": "Lemon scented dishwashing liquid.",
+    "aliases": "dish soap, dishwashing liquid, washing up liquid"
+  },
+  {
+    "name": "Laundry Powder",
+    "brand": "Sparkle",
+    "category": "Cleaning",
+    "size": "3 kg",
+    "price": 140.0,
+    "stock": 14,
+    "description": "Washing powder for machine and hand wash.",
+    "aliases": "detergent, washing powder"
+  },
+  {
+    "name": "Paper Towels",
+    "brand": "PureWipe",
+    "category": "Cleaning",
+    "size": "2 rolls",
+    "price": 24.0,
+    "stock": 40,
+    "description": "Absorbent kitchen paper towels.",
+    "aliases": "kitchen roll, tissue"
+  }
+]

@@ -1,0 +1,106 @@
+"""Tests the agent's tool-calling loop with a fake LLM client (no network, no API key)."""
+import json
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app import config
+from app.agent.groq_agent import FALLBACK_ANSWER, SupermarketAgent
+from scripts.init_db import build_database
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.requests = []
+        self.chat = NS(completions=NS(create=self._create))
+
+    def _create(self, **kwargs):
+        self.requests.append(kwargs)
+        return self._responses.pop(0)
+
+
+def tool_call(name, arguments, call_id="call_1"):
+    raw = arguments if isinstance(arguments, str) else json.dumps(arguments)
+    message = NS(content=None, tool_calls=[NS(id=call_id, function=NS(name=name, arguments=raw))])
+    return NS(choices=[NS(message=message)])
+
+
+def text(content):
+    return NS(choices=[NS(message=NS(content=content, tool_calls=None))])
+
+
+@pytest.fixture(scope="module")
+def db(tmp_path_factory):
+    path = tmp_path_factory.mktemp("db") / "test.db"
+    build_database(path)
+    return path
+
+
+def make_agent(responses, db):
+    client = FakeClient(responses)
+    return SupermarketAgent(client=client, model="fake", db_path=db), client
+
+
+def test_tool_call_then_answer(db):
+    agent, client = make_agent([
+        tool_call("search_products", {"query": "Pepsi 1 liter"}),
+        text("Yes, Pepsi 1 liter is 25 pounds."),
+    ], db)
+
+    result = agent.ask("Do you have Pepsi 1 liter, and how much does it cost?")
+
+    assert result.answer == "Yes, Pepsi 1 liter is 25 pounds."
+    assert [c.name for c in result.tool_calls] == ["search_products"]
+    assert result.tool_calls[0].result["matches"][0]["price"] == 25.0
+    assert len(result.llm_latencies_ms) == 2 and result.total_ms > 0
+    assert [m["role"] for m in agent.history] == ["user", "assistant", "tool", "assistant"]
+
+    second_request_roles = [m["role"] for m in client.requests[1]["messages"]]
+    assert second_request_roles == ["system", "user", "assistant", "tool"]
+    tool_message = client.requests[1]["messages"][-1]
+    assert tool_message["tool_call_id"] == "call_1"
+
+
+def test_answer_without_tools(db):
+    agent, _ = make_agent([text("I can only help with product questions.")], db)
+    result = agent.ask("What's your refund policy?")
+    assert result.tool_calls == []
+    assert len(result.llm_latencies_ms) == 1
+
+
+def test_history_carries_over_between_turns(db):
+    agent, client = make_agent([text("Hello!"), text("Sure.")], db)
+    agent.ask("Hi")
+    agent.ask("Thanks")
+    roles = [m["role"] for m in client.requests[1]["messages"]]
+    assert roles == ["system", "user", "assistant", "user"]
+    agent.reset()
+    assert agent.history == []
+
+
+def test_invalid_tool_arguments_do_not_crash(db):
+    agent, _ = make_agent([tool_call("search_products", "{not json"), text("Let me try again.")], db)
+    result = agent.ask("milk?")
+    assert "error" in result.tool_calls[0].result
+    assert result.answer == "Let me try again."
+
+
+def test_unknown_tool_is_reported_to_the_model(db):
+    agent, _ = make_agent([tool_call("drop_table", {}), text("Sorry.")], db)
+    result = agent.ask("hi")
+    assert "error" in result.tool_calls[0].result
+
+
+def test_tool_round_limit_gives_fallback(db):
+    rounds = config.MAX_TOOL_ROUNDS
+    agent, _ = make_agent([tool_call("search_products", {"query": "milk"}, f"c{i}") for i in range(rounds)], db)
+    result = agent.ask("milk")
+    assert result.answer == FALLBACK_ANSWER
+    assert agent.history[-1] == {"role": "assistant", "content": FALLBACK_ANSWER}
+
+
+def test_missing_api_key_gives_clear_error(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    with pytest.raises(RuntimeError, match="GROQ_API_KEY"):
+        SupermarketAgent()
