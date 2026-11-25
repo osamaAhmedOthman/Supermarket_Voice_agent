@@ -50,11 +50,43 @@ class ToolCallRecord:
 
 
 @dataclass
+class LLMCallRecord:
+    latency_ms: float                      # measured by us: request sent -> response received
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None    # part of completion_tokens spent "thinking"
+    queue_ms: float | None = None          # reported by Groq: time waiting in their queue
+    generation_ms: float | None = None     # reported by Groq: time spent generating tokens
+    server_total_ms: float | None = None   # reported by Groq: total time on their side
+
+
+@dataclass
 class AgentResult:
     answer: str
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
     llm_latencies_ms: list[float] = field(default_factory=list)
+    llm_calls: list[LLMCallRecord] = field(default_factory=list)
     total_ms: float = 0.0
+
+
+def _usage_record(response, latency_ms: float) -> LLMCallRecord:
+    """Pull token counts and Groq's own timing out of the response (all optional)."""
+    usage = getattr(response, "usage", None)
+
+    def to_ms(name: str) -> float | None:
+        value = getattr(usage, name, None)
+        return value * 1000 if isinstance(value, (int, float)) else None
+
+    details = getattr(usage, "completion_tokens_details", None)
+    return LLMCallRecord(
+        latency_ms=latency_ms,
+        prompt_tokens=getattr(usage, "prompt_tokens", None),
+        completion_tokens=getattr(usage, "completion_tokens", None),
+        reasoning_tokens=getattr(details, "reasoning_tokens", None),
+        queue_ms=to_ms("queue_time"),
+        generation_ms=to_ms("completion_time"),
+        server_total_ms=to_ms("total_time"),
+    )
 
 
 class SupermarketAgent:
@@ -62,7 +94,7 @@ class SupermarketAgent:
         if client is None:
             if not config.GROQ_API_KEY:
                 raise RuntimeError("GROQ_API_KEY is missing. Copy .env.example to .env and set it.")
-            client = Groq(api_key=config.GROQ_API_KEY)
+            client = Groq(api_key=config.GROQ_API_KEY, max_retries=config.GROQ_MAX_RETRIES)
         self.client = client
         self.model = model or config.GROQ_MODEL
         self.db_path = db_path
@@ -86,6 +118,7 @@ class SupermarketAgent:
                 temperature=0,
             )
             result.llm_latencies_ms.append((perf_counter() - llm_started) * 1000)
+            result.llm_calls.append(_usage_record(response, result.llm_latencies_ms[-1]))
             message = response.choices[0].message
 
             if not message.tool_calls:
