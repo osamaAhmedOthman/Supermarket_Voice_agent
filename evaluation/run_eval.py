@@ -24,10 +24,11 @@ from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 
-from groq import Groq
+from langsmith import tracing_context
 
 from app import config
 from app.agent import SupermarketAgent
+from app.agent.llm_client import create_client
 
 EVAL_DIR = Path(__file__).resolve().parent
 CASES_PATH = EVAL_DIR / "test_cases.json"
@@ -40,9 +41,7 @@ MAX_RATE_LIMIT_RETRIES = 3
 def make_agent() -> SupermarketAgent:
     """Eval agent with SDK retries OFF, so a rate limit is visible here instead of a hidden wait
     that would inflate the latency numbers."""
-    if not config.GROQ_API_KEY:
-        raise RuntimeError("GROQ_API_KEY is missing. Copy .env.example to .env and set it.")
-    return SupermarketAgent(client=Groq(api_key=config.GROQ_API_KEY, max_retries=0))
+    return SupermarketAgent(client=create_client(max_retries=0))
 
 
 def is_rate_limit(exc: Exception) -> bool:
@@ -169,58 +168,70 @@ def run(only: str | None, delay: float, tpm: int) -> None:
     pacer = TokenPacer(tpm)
     paced_wait = 0.0
     total_retries = 0
-    print(f"Model: {agent.model} | cases: {len(cases)}\n")
+    if config.LLM_PROVIDER == "ollama" and tpm:
+        print("Local model: token pacing is not needed, so it is switched off.")
+        tpm = 0
+        pacer = TokenPacer(0)
+    print(f"Provider: {config.LLM_PROVIDER} | Model: {agent.model} | cases: {len(cases)}\n")
 
     rows, llm_latencies, totals = [], [], []
-    for case in cases:
-        paced_wait += pacer.wait()
-        retries = 0
-        try:
-            while True:
-                agent.reset()  # fresh history, also after a failed attempt
-                try:
-                    result = agent.ask(case["question"])
-                    break
-                except Exception as exc:
-                    if is_rate_limit(exc) and retries < MAX_RATE_LIMIT_RETRIES:
-                        retries += 1
-                        time.sleep(retry_after_seconds(exc))  # waiting is NOT counted in latency
-                        continue
-                    raise
-            total_retries += retries
-            pacer.record(sum((c.prompt_tokens or 0) + (c.completion_tokens or 0) for c in result.llm_calls))
-            tool_ok, tool_msg = check_tool(case, result.tool_calls)
-            answer_ok, answer_msg = check_answer(case, result.answer)
-            voice_ok, voice_msg = check_voice_style(result.answer)
-            llm_latencies += result.llm_latencies_ms
-            totals.append(result.total_ms)
-            row = {
-                "id": case["id"], "question": case["question"], "answer": result.answer,
-                "tool_calls": [{"name": c.name, "arguments": c.arguments, "latency_ms": round(c.latency_ms, 2)} for c in result.tool_calls],
-                "llm_latencies_ms": [round(x) for x in result.llm_latencies_ms],
-                "total_ms": round(result.total_ms),
-                "num_llm_calls": len(result.llm_calls),
-                "num_tool_calls": len(result.tool_calls),
-                "llm_calls": [asdict(c) for c in result.llm_calls],
-                "rate_limit_retries": retries,
-                "tool_ok": tool_ok, "tool_msg": tool_msg, "answer_ok": answer_ok, "answer_msg": answer_msg,
-                "voice_ok": voice_ok, "voice_msg": voice_msg,
-            }
-        except Exception as exc:  # keep going: one API error should not hide the other results
-            row = {"id": case["id"], "question": case["question"], "answer": "", "error": str(exc),
-                   "rate_limit_retries": retries,
-                   "tool_ok": False, "answer_ok": False, "tool_msg": "error", "answer_msg": "error",
-                   "voice_ok": False, "voice_msg": "error"}
-        row["passed"] = row["tool_ok"] and row["answer_ok"] and row["voice_ok"]
-        rows.append(row)
+    try:
+        for case in cases:
+            case_paced_wait = pacer.wait()
+            paced_wait += case_paced_wait
+            if case_paced_wait >= 1:
+                print(f"  [pacing] waiting {case_paced_wait:.1f}s for the {tpm} tokens/min budget")
+            retries = 0
+            try:
+                while True:
+                    agent.reset()  # fresh history, also after a failed attempt
+                    try:
+                        with tracing_context(metadata={"evaluation_case_id": case["id"]}):
+                            result = agent.ask(case["question"])
+                        break
+                    except Exception as exc:
+                        if is_rate_limit(exc) and retries < MAX_RATE_LIMIT_RETRIES:
+                            retries += 1
+                            time.sleep(retry_after_seconds(exc))  # waiting is NOT counted in latency
+                            continue
+                        raise
+                total_retries += retries
+                pacer.record(sum((c.prompt_tokens or 0) + (c.completion_tokens or 0) for c in result.llm_calls))
+                tool_ok, tool_msg = check_tool(case, result.tool_calls)
+                answer_ok, answer_msg = check_answer(case, result.answer)
+                voice_ok, voice_msg = check_voice_style(result.answer)
+                llm_latencies += result.llm_latencies_ms
+                totals.append(result.total_ms)
+                row = {
+                    "id": case["id"], "question": case["question"], "answer": result.answer,
+                    "tool_calls": [{"name": c.name, "arguments": c.arguments, "latency_ms": round(c.latency_ms, 2)} for c in result.tool_calls],
+                    "llm_latencies_ms": [round(x) for x in result.llm_latencies_ms],
+                    "total_ms": round(result.total_ms),
+                    "num_llm_calls": len(result.llm_calls),
+                    "num_tool_calls": len(result.tool_calls),
+                    "llm_calls": [asdict(c) for c in result.llm_calls],
+                    "rate_limit_retries": retries,
+                    "tool_ok": tool_ok, "tool_msg": tool_msg, "answer_ok": answer_ok, "answer_msg": answer_msg,
+                    "voice_ok": voice_ok, "voice_msg": voice_msg,
+                }
+            except Exception as exc:  # keep going: one API error should not hide the other results
+                row = {"id": case["id"], "question": case["question"], "answer": "", "error": str(exc),
+                       "rate_limit_retries": retries,
+                       "tool_ok": False, "answer_ok": False, "tool_msg": "error", "answer_msg": "error",
+                       "voice_ok": False, "voice_msg": "error"}
+            row["passed"] = row["tool_ok"] and row["answer_ok"] and row["voice_ok"]
+            rows.append(row)
 
-        status = "PASS" if row["passed"] else "FAIL"
-        note = f"  (retried {row['rate_limit_retries']}x after 429)" if row["rate_limit_retries"] else ""
-        print(f"[{status}] {case['id']}{note}")
-        if not row["passed"]:
-            print(f"        tool:   {row['tool_msg']}\n        answer: {row['answer_msg']}\n        voice:  {row['voice_msg']}\n        said:   {row['answer'] or row.get('error')}")
-        if delay:
-            time.sleep(delay)
+            status = "PASS" if row["passed"] else "FAIL"
+            note = f"  (retried {row['rate_limit_retries']}x after 429)" if row["rate_limit_retries"] else ""
+            took = f" ({row['total_ms'] / 1000:.1f}s)" if "total_ms" in row else ""
+            print(f"[{status}] {case['id']}{took}{note}")
+            if not row["passed"]:
+                print(f"        tool:   {row['tool_msg']}\n        answer: {row['answer_msg']}\n        voice:  {row['voice_msg']}\n        said:   {row['answer'] or row.get('error')}")
+            if delay:
+                time.sleep(delay)
+    except KeyboardInterrupt:
+        print("\nInterrupted: summarising the cases that finished so far.")
 
     passed = sum(r["passed"] for r in rows)
     tools_ok = sum(r["tool_ok"] for r in rows)
