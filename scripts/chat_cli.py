@@ -19,7 +19,14 @@ def main() -> None:
             print("(history cleared)\n")
             continue
 
-        result = agent.ask(question)
+        try:
+            result = agent.ask(question)
+        except KeyboardInterrupt:
+            print("\n(cancelled)\n")
+            continue
+        except Exception as exc:  # e.g. rate limit or Ollama not running; history is already rolled back
+            print(f"(error: {exc})\n")
+            continue
         for call in result.tool_calls:
             print(f"  [tool] {call.name}({call.arguments}) -> {call.result.get('count', 'n/a')} result(s), {call.latency_ms:.1f} ms")
         print(f"Agent: {result.answer}")
