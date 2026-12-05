@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from time import perf_counter
 
-from groq import Groq
+from langsmith import traceable
 
 from app import config
+from app.agent.llm_client import create_client, default_model
 from app.tools.product_tools import TOOL_SCHEMAS, call_tool
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ exist, say which sizes we have.
 6. If the customer asks for any item, even an unusual one like medicine or eggs, search the catalog \
 first before answering. For things that are not about products (refunds, orders, accounts, opening \
 hours, complaints), say you cannot help with that and suggest asking a member of staff. Never invent \
-store policies or hours.
+store policies or hours. You cannot take orders, reserve items or manage a basket, so never offer to.
 7. For greetings and small talk, reply in one short sentence and ask what product they are looking for. \
 You do not remember previous visits; say so briefly if asked.
 8. Our categories are: Drinks, Dairy, Snacks, Grocery, Cleaning. For a broad question like "what food \
@@ -90,27 +91,63 @@ def _usage_record(response, latency_ms: float) -> LLMCallRecord:
 
 
 class SupermarketAgent:
-    def __init__(self, client=None, model: str | None = None, db_path: str | Path | None = None):
-        if client is None:
-            if not config.GROQ_API_KEY:
-                raise RuntimeError("GROQ_API_KEY is missing. Copy .env.example to .env and set it.")
-            client = Groq(api_key=config.GROQ_API_KEY, max_retries=config.GROQ_MAX_RETRIES)
-        self.client = client
-        self.model = model or config.GROQ_MODEL
+    def __init__(
+        self,
+        client=None,
+        model: str | None = None,
+        db_path: str | Path | None = None,
+        compact_history: bool = True,
+    ):
+        self.client = client if client is not None else create_client()
+        self.model = model or default_model()
         self.db_path = db_path
+        # True: after each answer keep only the question and the spoken answer (drops tool
+        # results from old turns), which keeps prompts small and fast in long conversations.
+        self.compact_history = compact_history
         self.history: list[dict] = []
 
     def reset(self) -> None:
         self.history = []
 
+    @traceable(
+        run_type="chain",
+        name="supermarket_agent_turn",
+        process_inputs=lambda inputs: {"question": inputs["user_text"]},
+        process_outputs=lambda result: {
+            "answer": result.answer,
+            "tool_calls": [
+                {"name": call.name, "arguments": call.arguments, "result": call.result}
+                for call in result.tool_calls
+            ],
+            "llm_calls": [asdict(call) for call in result.llm_calls],
+            "total_ms": result.total_ms,
+        },
+    )
     def ask(self, user_text: str) -> AgentResult:
         started = perf_counter()
+        turn_start = len(self.history)
         self.history.append({"role": "user", "content": user_text})
         result = AgentResult(answer="")
 
+        try:
+            self._run_turn(result)
+        except BaseException:
+            # An API error or Ctrl+C mid-question: drop the unfinished turn so the next
+            # question starts from a clean, valid history.
+            del self.history[turn_start:]
+            raise
+
+        if self.compact_history:
+            self.history[turn_start:] = [self.history[turn_start], self.history[-1]]
+
+        result.total_ms = (perf_counter() - started) * 1000
+        return result
+
+    def _run_turn(self, result: AgentResult) -> None:
+        """The tool-calling loop for one customer question. Fills `result` and self.history."""
         for _ in range(config.MAX_TOOL_ROUNDS):
             llm_started = perf_counter()
-            response = self.client.chat.completions.create(
+            response = self._create_completion(
                 model=self.model,
                 messages=[{"role": "system", "content": SYSTEM_PROMPT}, *self.history],
                 tools=TOOL_SCHEMAS,
@@ -152,9 +189,47 @@ class SupermarketAgent:
             result.answer = FALLBACK_ANSWER
             self.history.append({"role": "assistant", "content": result.answer})
 
-        result.total_ms = (perf_counter() - started) * 1000
-        return result
+    @traceable(
+        run_type="llm",
+        name="chat_completion",
+        process_inputs=lambda inputs: {
+            "model": inputs["model"],
+            "messages": inputs["messages"],
+            "tools": inputs["tools"],
+            "tool_choice": inputs["tool_choice"],
+            "temperature": inputs["temperature"],
+        },
+    )
+    def _create_completion(
+        self,
+        model: str,
+        messages: list[dict],
+        tools: list[dict],
+        tool_choice: str,
+        temperature: float,
+    ):
+        return self.client.chat.completions.create(
+            model=model,
+            messages=messages,
+            tools=tools,
+            tool_choice=tool_choice,
+            temperature=temperature,
+        )
 
+    @traceable(
+        run_type="tool",
+        name="product_tool",
+        process_inputs=lambda inputs: {
+            "tool_name": inputs["call"].function.name,
+            "arguments": inputs["call"].function.arguments,
+        },
+        process_outputs=lambda record: {
+            "name": record.name,
+            "arguments": record.arguments,
+            "result": record.result,
+            "latency_ms": record.latency_ms,
+        },
+    )
     def _run_tool(self, call) -> ToolCallRecord:
         name = call.function.name
         try:
