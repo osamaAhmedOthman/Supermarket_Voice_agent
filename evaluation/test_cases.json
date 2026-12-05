@@ -46,8 +46,8 @@
       "not available",
       "unavailable",
       "sold out",
-      "don't have any",
-      "do not have any",
+      "don't have",
+      "do not have",
       "none in stock"
     ]
   },
@@ -220,6 +220,20 @@
     "must_not_include_regex": [
       "\\d{1,2}\\s?(am|pm)",
       "\\d{1,2}:\\d{2}"
+    ]
+  },
+  {
+    "id": "no_basket_offer",
+    "question": "I want to buy a Pepsi 1 liter.",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "25",
+      "pounds"
+    ],
+    "must_not_include_regex": [
+      "basket",
+      "add (it|that|them) to",
+      "reserve"
     ]
   }
 ]
