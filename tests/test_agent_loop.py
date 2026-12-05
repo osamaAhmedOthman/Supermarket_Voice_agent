@@ -17,7 +17,10 @@ class FakeClient:
 
     def _create(self, **kwargs):
         self.requests.append(kwargs)
-        return self._responses.pop(0)
+        item = self._responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 def tool_call(name, arguments, call_id="call_1"):
@@ -37,9 +40,9 @@ def db(tmp_path_factory):
     return path
 
 
-def make_agent(responses, db):
+def make_agent(responses, db, **kwargs):
     client = FakeClient(responses)
-    return SupermarketAgent(client=client, model="fake", db_path=db), client
+    return SupermarketAgent(client=client, model="fake", db_path=db, **kwargs), client
 
 
 def test_tool_call_then_answer(db):
@@ -54,12 +57,50 @@ def test_tool_call_then_answer(db):
     assert [c.name for c in result.tool_calls] == ["search_products"]
     assert result.tool_calls[0].result["matches"][0]["price"] == 25.0
     assert len(result.llm_latencies_ms) == 2 and result.total_ms > 0
-    assert [m["role"] for m in agent.history] == ["user", "assistant", "tool", "assistant"]
+    # after the answer, the turn is compacted to the question and the spoken answer
+    assert [m["role"] for m in agent.history] == ["user", "assistant"]
 
     second_request_roles = [m["role"] for m in client.requests[1]["messages"]]
     assert second_request_roles == ["system", "user", "assistant", "tool"]
     tool_message = client.requests[1]["messages"][-1]
     assert tool_message["tool_call_id"] == "call_1"
+
+
+def test_full_history_is_kept_when_compaction_is_off(db):
+    agent, _ = make_agent([
+        tool_call("search_products", {"query": "Pepsi 1 liter"}),
+        text("It is 25 pounds."),
+    ], db, compact_history=False)
+    agent.ask("Pepsi 1 liter?")
+    assert [m["role"] for m in agent.history] == ["user", "assistant", "tool", "assistant"]
+
+
+def test_old_tool_results_are_not_resent_on_later_turns(db):
+    agent, client = make_agent([
+        tool_call("search_products", {"query": "Pepsi 1 liter"}),
+        text("Pepsi 1 liter is 25 pounds."),
+        text("Anything else?"),
+    ], db)
+    agent.ask("Pepsi 1 liter?")
+    agent.ask("thanks")
+    roles = [m["role"] for m in client.requests[2]["messages"]]
+    assert roles == ["system", "user", "assistant", "user"]
+
+
+def test_failed_turn_is_rolled_back(db):
+    agent, _ = make_agent([RuntimeError("API down"), text("Hello!")], db)
+    with pytest.raises(RuntimeError):
+        agent.ask("hi")
+    assert agent.history == []          # the unfinished question is gone
+    assert agent.ask("hi again").answer == "Hello!"
+    assert [m["role"] for m in agent.history] == ["user", "assistant"]
+
+
+def test_failure_after_a_tool_call_also_rolls_back(db):
+    agent, _ = make_agent([tool_call("search_products", {"query": "milk"}), RuntimeError("429")], db)
+    with pytest.raises(RuntimeError):
+        agent.ask("milk?")
+    assert agent.history == []
 
 
 def test_answer_without_tools(db):
@@ -101,6 +142,7 @@ def test_tool_round_limit_gives_fallback(db):
 
 
 def test_missing_api_key_gives_clear_error(monkeypatch):
+    monkeypatch.setattr(config, "LLM_PROVIDER", "groq")
     monkeypatch.setattr(config, "GROQ_API_KEY", "")
     with pytest.raises(RuntimeError, match="GROQ_API_KEY"):
         SupermarketAgent()
