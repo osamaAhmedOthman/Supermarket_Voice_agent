@@ -1,153 +1,186 @@
-# FreshMart Supermarket Assistant
+# FreshMart Supermarket Voice Assistant
 
-A text-based supermarket assistant prototype that uses a Groq chat model to answer
-questions about FreshMart's product catalog. The model can call local tools for
-catalog searches; voice input and speech output are not implemented yet.
+FreshMart is a turn-based supermarket assistant. A customer records a question in
+the browser and presses Stop; the app transcribes the recording, answers product
+questions using the local catalog, and plays a spoken response. The browser also
+includes a searchable product catalog panel.
 
-## What is implemented
+Speech recognition uses Groq Whisper. Speech synthesis runs locally with Piper.
+The LLM provider can be Groq or an OpenAI-compatible Ollama endpoint.
 
-- Groq-powered conversational agent with a bounded tool-calling loop and
-  conversation history.
-- SQLite product catalog seeded from `data/products.json`, with search by
-  product, category, or brand.
-- Fuzzy, size-aware matching that handles common speech-to-text variations,
-  spelling mistakes, and product aliases.
-- Product search and product-detail tools that provide the agent with prices,
-  stock, sizes, and descriptions.
-- Configurable Groq model and retry count, plus per-call token and latency
-  measurements.
-- A 21-case evaluation suite covering tool selection, answer content, and
-  spoken-answer style, with latency and rate-limit reporting.
-- Automated tests for product matching, database setup, and the agent's
-  tool-calling loop.
+## Features
+
+- Voice question -> speech-to-text -> LLM agent -> text-to-speech workflow.
+- Product search and details backed by SQLite, with fuzzy matching, aliases,
+  product-size matching, stock, and category/brand filters.
+- A browser UI for recording questions, playing answers, and browsing products.
+- Conversation reset, health endpoint, upload validation, and stage-by-stage
+  voice latency measurements.
+- Live model evaluation and an uploader for a 28-example LangSmith
+  `product-catalog-eval` dataset.
+- Optional LangSmith tracing for agent turns, model calls, tools, and evaluation
+  case IDs.
 
 ## Requirements
 
 - Python 3.10 or newer
 - [uv](https://docs.astral.sh/uv/)
-- A Groq API key to run the interactive assistant or live evaluation
+- A Groq API key for speech recognition; also needed for the LLM when using
+  `LLM_PROVIDER=groq`
+- [Ollama](https://ollama.com/) and the configured model if using
+  `LLM_PROVIDER=ollama`
 
 ## Setup
 
-From the repository root, install the locked dependencies:
+From the repository root, install dependencies and create your environment file:
 
 ```powershell
 uv sync
-```
-
-Create a local environment file and add your Groq API key:
-
-```powershell
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and replace `your_groq_api_key_here` with your key. The available
-settings are:
+Set `GROQ_API_KEY` in `.env`. This is required for Whisper speech recognition
+even when the LLM provider is Ollama. The default LLM provider is Groq. For
+Ollama, set `LLM_PROVIDER=ollama`, ensure Ollama is running, and make the model
+in `OLLAMA_MODEL` available locally.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `GROQ_API_KEY` | (required to call Groq) | API key used by the assistant |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model name |
-| `GROQ_MAX_RETRIES` | `2` | SDK retries for failed requests |
-| `DB_PATH` | `data/supermarket.db` | Optional SQLite database path |
-| `LANGSMITH_TRACING` | `false` | Set to `true` to send traces to LangSmith |
-| `LANGSMITH_API_KEY` | (unset) | LangSmith API key, required when tracing is enabled |
-| `LANGSMITH_PROJECT` | `supermarket-voice-agent` | LangSmith project for traces |
+| `LLM_PROVIDER` | `groq` | LLM provider: `groq` or `ollama` |
+| `GROQ_API_KEY` | (unset) | Groq API key for Whisper and, when selected, the LLM |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq chat model |
+| `GROQ_MAX_RETRIES` | `2` | SDK retries for Groq requests |
+| `OLLAMA_BASE_URL` | `http://localhost:11434/v1` | Ollama OpenAI-compatible endpoint |
+| `OLLAMA_MODEL` | `qwen2.5:3b-instruct-q3_K_S` | Local chat model |
+| `STT_MODEL` | `whisper-large-v3-turbo` | Groq speech-to-text model |
+| `STT_LANGUAGE` | `en` | Whisper language code |
+| `TTS_VOICE` | `en_US-lessac-medium` | Piper voice name |
+| `VOICES_DIR` | `data/voices` | Location of downloaded Piper voice files |
+| `DB_PATH` | `data/supermarket.db` | SQLite database path |
+| `VOICE_LOG_PATH` | `evaluation/results/voice_requests.jsonl` | Voice request and latency log |
+| `LANGSMITH_TRACING` | `false` | Set to `true` to enable LangSmith traces |
+| `LANGSMITH_API_KEY` | (unset) | LangSmith API key |
+| `LANGSMITH_PROJECT` | `supermarket-voice-agent` | LangSmith project name |
 
-### LangSmith tracing
+## Prepare the product database and voice
 
-Tracing is off by default. To enable it, set `LANGSMITH_TRACING=true` and add
-your LangSmith API key to `.env`. Agent turns, model requests/responses, product
-tool calls, and evaluation case IDs will appear as nested traces in the
-configured project. **These traces include customer questions, model answers,
-and product lookup data, and are uploaded to LangSmith.** Enable tracing only
-when that data sharing is appropriate for your use case.
-
-## Initialize the database
+Create the SQLite database from the seed catalog:
 
 ```powershell
 uv run python -m scripts.init_db
 ```
 
-This creates `data/supermarket.db` and loads the product seed data. **Running
-this command again drops and recreates the products table**, replacing any
-changes made directly to the database with the contents of
-`data/products.json`.
+This command drops and recreates the products table. Re-running it replaces
+database changes with the rows in `data/products.json`.
 
-## Run the assistant
+Download the default Piper voice (about 60 MB):
+
+```powershell
+uv run python -m scripts.download_voice
+```
+
+The downloaded model is kept under `data/voices/` and ignored by Git.
+
+## Run the voice app
+
+Start the FastAPI server from the repository root:
+
+```powershell
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000). Record a question and press
+Stop to submit it; responses are turn-based rather than streaming.
+
+Available routes:
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Browser app |
+| `GET` | `/api/health` | Service and model status |
+| `GET` | `/api/products` | Product catalog for the browser |
+| `POST` | `/api/voice` | Transcribe audio and return answer/audio |
+| `POST` | `/api/reset` | Clear conversation history |
+| `POST` | `/api/client-timing` | Record browser-perceived response latency |
+
+The voice endpoint accepts an audio file up to 10 MiB. The database must be
+initialized and the Piper voice downloaded before starting the server.
+
+## Run the text chat
 
 ```powershell
 uv run python -m scripts.chat_cli
 ```
 
-Enter product questions at the prompt. Type `reset` to clear conversation
-history or `quit` to exit.
+Type `reset` to clear the conversation or `quit` to exit.
 
-## Run tests
+## Evaluation and observability
+
+Run the local automated tests:
 
 ```powershell
 uv run pytest
 ```
 
-## Run the live evaluation
-
-The evaluation makes real Groq API requests and requires `GROQ_API_KEY`:
+Run the 21-case live Groq evaluation (requires a Groq API key):
 
 ```powershell
 uv run python -m evaluation.run_eval
-```
-
-Run one case or set a tokens-per-minute pacing budget:
-
-```powershell
 uv run python -m evaluation.run_eval --only pepsi_1l_price_stock
 uv run python -m evaluation.run_eval --tpm 5000
 ```
 
 The default 6,500-token/minute budget intentionally pauses between cases to
-avoid Groq rate limits. Use `--tpm 0` to disable pacing if your Groq plan allows
-it; this can lead to HTTP 429 responses.
+reduce Groq rate-limit errors. Use `--tpm 0` to disable pacing if your quota
+allows it; this can result in HTTP 429 responses. Results are saved to
+`evaluation/results/latest.json`.
 
-Evaluation details are written to `evaluation/results/latest.json`, which is
-ignored by Git. Passing checks are a first-pass signal; review failed cases and
-answers manually as well.
-
-## Upload the product catalog as a LangSmith dataset
-
-The uploader converts each row in `data/products.json` into a direct
-`search_products` input and expected product match. It also adds alias examples
-for `coke`, `zabadi`, and `washing up liquid`, plus a duplicate-name case for
-the two Full Cream Milk brands. Stock expectations include out-of-stock and
-low-stock products.
-
-Set `LANGSMITH_API_KEY` in `.env`, then run:
+Upload or refresh the product catalog evaluation dataset:
 
 ```powershell
 uv run python -m evaluation.upload_product_dataset
 ```
 
-The dataset is named `product-catalog-eval`. Re-running the command updates
-generated examples by their stable source keys instead of duplicating them.
-Examples are structured for product-search evaluation: inputs can be passed
-directly to `search_products`, and `reference_outputs.matches` contains the
-expected catalog records.
+This requires `LANGSMITH_API_KEY`. The uploader creates or updates the
+`product-catalog-eval` dataset with product cases, stock edge cases, alias
+queries, and duplicate-name coverage.
+
+LangSmith tracing is off by default. To enable it, set
+`LANGSMITH_TRACING=true` and provide `LANGSMITH_API_KEY` in `.env`. Traces
+include customer questions, answers, and tool inputs/outputs, and are uploaded
+to LangSmith.
+
+After using the voice app, summarize its latency log:
+
+```powershell
+uv run python -m scripts.voice_latency_report
+```
+
+The report includes P50/P90/P95 and maximum values for speech-to-text, agent,
+text-to-speech, server total, and browser-perceived latency when available.
 
 ## Project layout
 
 ```text
 app/
-  agent/       Groq conversational agent and tool-calling loop
+  agent/       LLM provider selection and conversational agent
   database/    SQLite schema and connection helpers
-  tools/       Product search and detail tools
+  speech/      Groq Whisper STT, Piper TTS, speech text cleanup and settings
+  static/      Browser voice assistant and catalog UI
+  catalog.py   Product listing for the browser
+  main.py      FastAPI routes and application startup
+  voice_service.py
 data/
   products.json  Seed product catalog
 scripts/
-  chat_cli.py    Interactive terminal chat
-  init_db.py     Build/reset the SQLite database from the seed catalog
+  chat_cli.py
+  download_voice.py
+  init_db.py
+  voice_latency_report.py
 evaluation/
-  run_eval.py    Live evaluation runner
-  upload_product_dataset.py  Sync catalog cases to LangSmith
+  run_eval.py
+  upload_product_dataset.py
   test_cases.json
-tests/           Automated tests (no API key or network required)
-
+tests/
+  Product, agent, speech-text, dataset, and voice-service tests
 ```
