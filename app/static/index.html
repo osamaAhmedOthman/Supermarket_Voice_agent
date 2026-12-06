@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshMart Voice Assistant</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --fg: #1b1f23; --muted: #6b7280; --card: #f3f4f6; --line: #e5e7eb;
+    --accent: #0f766e; --accent-fg: #ffffff; --danger: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --fg: #e5e7eb; --muted: #9ca3af; --card: #1c2128; --line: #2d333b;
+      --accent: #2dd4bf; --accent-fg: #06201c; --danger: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .panel-sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+  #search {
+    width: 100%; font: inherit; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--card); color: var(--fg); margin-bottom: 10px;
+  }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { padding: 5px 12px; font-size: 0.85rem; }
+  .chip.active { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; }
+  #catalog-status { color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
+  #products { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .product { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+  .product.out { opacity: 0.6; }
+  .product .name { font-weight: 600; }
+  .product .meta { color: var(--muted); font-size: 0.8rem; }
+  .product .price { margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .product .desc { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+  .badge { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; border: 1px solid var(--line); }
+  .badge.ok { color: var(--accent); }
+  .badge.low { color: #b45309; }
+  .badge.none { color: var(--danger); }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.9rem; }
+  #controls { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  button {
+    font: inherit; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    color: var(--fg); padding: 10px 18px; cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #record { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; min-width: 190px; }
+  #record.recording { background: var(--danger); color: #fff; }
+  #status { color: var(--muted); min-height: 1.5em; margin: 8px 0 16px; }
+  #status.error { color: var(--danger); }
+  #chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); }
+  .msg.agent { align-self: flex-start; background: var(--card); }
+  .msg.note { align-self: center; background: none; color: var(--muted); font-size: 0.85rem; }
+  details { border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; }
+  summary { cursor: pointer; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
+  td { padding: 4px 0; border-top: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .perceived td { font-weight: 600; }
+  audio { width: 100%; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FreshMart Voice Assistant</h1>
+  <p class="sub">Press Record, ask about a product, press Stop. Turn-based version: it answers after you stop.</p>
+
+  <div class="layout">
+  <section id="assistant">
+  <div id="controls">
+    <button id="record" type="button">Record</button>
+    <button id="reset" type="button">New conversation</button>
+  </div>
+  <div id="status" role="status">Ready.</div>
+
+  <div id="chat"></div>
+
+  <details id="timings-box" hidden>
+    <summary>Timings and tool calls (last question)</summary>
+    <table id="timings"></table>
+  </details>
+
+  <audio id="player" controls hidden></audio>
+  </section>
+
+  <section id="catalog" aria-label="Store catalog">
+    <h2>What we sell</h2>
+    <p class="panel-sub">Browse the shelves, then ask the assistant about anything you see.</p>
+    <input id="search" type="search" placeholder="Search products, brands, sizes..." autocomplete="off">
+    <div id="chips"></div>
+    <label class="toggle"><input id="in-stock-only" type="checkbox"> In stock only</label>
+    <div id="catalog-status">Loading products...</div>
+    <div id="products"></div>
+  </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const recordBtn = document.getElementById('record');
+  const resetBtn = document.getElementById('reset');
+  const statusEl = document.getElementById('status');
+  const chatEl = document.getElementById('chat');
+  const timingsBox = document.getElementById('timings-box');
+  const timingsEl = document.getElementById('timings');
+  const player = document.getElementById('player');
+
+  const MIN_RECORDING_MS = 400;
+  let stream = null;
+  let recorder = null;
+  let chunks = [];
+  let recordingStartedAt = 0;
+  let state = 'idle'; // idle | recording | processing
+
+  const setStatus = (text, isError = false) => {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', isError);
+  };
+
+  const addMessage = (kind, text) => {
+    const el = document.createElement('div');
+    el.className = 'msg ' + kind;
+    el.textContent = text;
+    chatEl.appendChild(el);
+    el.scrollIntoView({ block: 'nearest' });
+  };
+
+  const pickMimeType = () => {
+    const options = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    return options.find((type) => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || '';
+  };
+  const extensionFor = (mime) => (mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : 'webm');
+
+  const setState = (next) => {
+    state = next;
+    recordBtn.classList.toggle('recording', next === 'recording');
+    recordBtn.textContent = next === 'recording' ? 'Stop' : 'Record';
+    recordBtn.disabled = next === 'processing';
+  };
+
+  async function startRecording() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (err) {
+      setStatus('Microphone not available: ' + err.message, true);
+      return;
+    }
+    const mimeType = pickMimeType();
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    chunks = [];
+    recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
+    recorder.onstop = () => handleRecordingStopped(recorder.mimeType || mimeType || 'audio/webm');
+    recorder.start();
+    recordingStartedAt = performance.now();
+    setState('recording');
+    setStatus('Listening... press Stop when you are done.');
+  }
+
+  let stopPressedAt = 0;
+  function stopRecording() {
+    stopPressedAt = performance.now();
+    setState('processing');
+    setStatus('Thinking...');
+    recorder.stop();
+    stream.getTracks().forEach((track) => track.stop());
+  }
+
+  async function handleRecordingStopped(mimeType) {
+    if (performance.now() - recordingStartedAt < MIN_RECORDING_MS) {
+      setState('idle');
+      setStatus('That was too short. Hold the conversation a little longer and try again.', true);
+      return;
+    }
+    const blob = new Blob(chunks, { type: mimeType });
+    const form = new FormData();
+    form.append('audio', blob, 'recording.' + extensionFor(mimeType));
+
+    let data;
+    try {
+      const response = await fetch('/api/voice', { method: 'POST', body: form });
+      data = await response.json();
+      if (!response.ok) {
+        const detail = data.message || data.detail || response.statusText;
+        throw new Error((data.error ? data.error + ': ' : '') + detail);
+      }
+    } catch (err) {
+      setState('idle');
+      setStatus('Something went wrong: ' + err.message, true);
+      return;
+    }
+
+    if (data.transcript) addMessage('user', data.transcript);
+    else addMessage('note', '(no speech detected)');
+    addMessage('agent', data.answer);
+    renderTimings(data, null);
+    if (data.error) setStatus('Note: ' + data.error, true);
+    else setStatus('Ready.');
+    setState('idle');
+
+    if (data.audio_b64) playAnswer(data);
+  }
+
+  function playAnswer(data) {
+    player.src = 'data:' + data.audio_mime + ';base64,' + data.audio_b64;
+    player.hidden = false;
+    player.onplaying = () => {
+      player.onplaying = null; // report only the first sound of each answer
+      const perceived = performance.now() - stopPressedAt; // what the user actually waited
+      renderTimings(data, perceived);
+      fetch('/api/client-timing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request_id: data.request_id, perceived_ms: perceived }),
+      }).catch(() => {});
+    };
+    player.play().catch(() => setStatus('Press play on the audio bar to hear the answer.', true));
+  }
+
+  function renderTimings(data, perceivedMs) {
+    const t = data.timings;
+    const rows = [
+      ['Speech-to-text', t.stt_ms + ' ms'],
+      ['Agent total', t.agent_ms + ' ms'],
+      ['  LLM calls', t.llm_ms.length ? t.llm_ms.join(' + ') + ' ms' : '-'],
+      ['  Tool calls', t.tool_ms.length ? t.tool_ms.join(' + ') + ' ms' : '-'],
+      ['Text-to-speech', t.tts_ms + ' ms (' + t.audio_seconds + ' s of audio)'],
+      ['Server total', t.server_total_ms + ' ms'],
+    ];
+    if (data.tool_calls.length) {
+      rows.push(['Tools used', data.tool_calls.map((c) => c.name + '(' + JSON.stringify(c.arguments) + ')').join(', ')]);
+    }
+    if (perceivedMs !== null) rows.push(['You waited (Stop to sound)', Math.round(perceivedMs) + ' ms']);
+
+    timingsEl.replaceChildren();
+    rows.forEach(([label, value]) => {
+      const tr = document.createElement('tr');
+      if (label.startsWith('You waited')) tr.className = 'perceived';
+      const left = document.createElement('td');
+      const right = document.createElement('td');
+      left.textContent = label;
+      right.textContent = value;
+      tr.append(left, right);
+      timingsEl.appendChild(tr);
+    });
+    timingsBox.hidden = false;
+  }
+
+  recordBtn.addEventListener('click', () => {
+    if (state === 'idle') startRecording();
+    else if (state === 'recording') stopRecording();
+  });
+
+  resetBtn.addEventListener('click', async () => {
+    try { await fetch('/api/reset', { method: 'POST' }); } catch (err) { /* ignore */ }
+    chatEl.replaceChildren();
+    timingsBox.hidden = true;
+    player.hidden = true;
+    player.removeAttribute('src');
+    setStatus('New conversation started.');
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.code === 'Space' && event.target === document.body) {
+      event.preventDefault();
+      recordBtn.click();
+    }
+  });
+
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    recordBtn.disabled = true;
+    setStatus('This browser cannot record audio. Use a recent Chrome, Edge or Firefox on http://localhost.', true);
+  }
+})();
+</script>
+
+<script>
+(() => {
+  const searchEl = document.getElementById('search');
+  const chipsEl = document.getElementById('chips');
+  const stockEl = document.getElementById('in-stock-only');
+  const statusEl = document.getElementById('catalog-status');
+  const productsEl = document.getElementById('products');
+
+  const view = { products: [], categories: [], currency: 'EGP', category: 'All', query: '', inStockOnly: false };
+
+  const formatPrice = (price) => (Number.isInteger(price) ? String(price) : price.toFixed(2)) + ' ' + view.currency;
+
+  const stockBadge = (product) => {
+    if (product.stock <= 0) return ['Out of stock', 'none'];
+    if (product.stock <= 5) return ['Only ' + product.stock + ' left', 'low'];
+    return ['In stock', 'ok'];
+  };
+
+  const matches = (product) => {
+    if (view.category !== 'All' && product.category !== view.category) return false;
+    if (view.inStockOnly && product.stock <= 0) return false;
+    const haystack = [product.name, product.brand, product.category, product.size].join(' ').toLowerCase();
+    return view.query.split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
+  };
+
+  function renderChips() {
+    chipsEl.replaceChildren();
+    ['All', ...view.categories].forEach((category) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (category === view.category ? ' active' : '');
+      chip.textContent = category;
+      chip.addEventListener('click', () => { view.category = category; renderChips(); renderProducts(); });
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  function renderProducts() {
+    const shown = view.products.filter(matches);
+    productsEl.replaceChildren();
+    statusEl.textContent = shown.length
+      ? shown.length + ' of ' + view.products.length + ' products'
+      : 'No products match your search.';
+
+    shown.forEach((product) => {
+      const card = document.createElement('div');
+      card.className = 'product' + (product.stock <= 0 ? ' out' : '');
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = product.name;
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = product.brand + ' \u00b7 ' + product.size;
+
+      const price = document.createElement('div');
+      price.className = 'price';
+      price.textContent = formatPrice(product.price);
+
+      const [label, kind] = stockBadge(product);
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + kind;
+      badge.textContent = label;
+
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = product.description;
+
+      card.append(name, meta, price, badge, desc);
+      productsEl.appendChild(card);
+    });
+  }
+
+  async function loadCatalog() {
+    try {
+      const response = await fetch('/api/products');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || response.statusText);
+      view.products = data.products;
+      view.categories = data.categories;
+      view.currency = data.currency;
+      renderChips();
+      renderProducts();
+    } catch (err) {
+      statusEl.textContent = 'Could not load the catalog: ' + err.message;
+    }
+  }
+
+  searchEl.addEventListener('input', () => { view.query = searchEl.value.trim().toLowerCase(); renderProducts(); });
+  stockEl.addEventListener('change', () => { view.inStockOnly = stockEl.checked; renderProducts(); });
+  loadCatalog();
+})();
+</script>
+</body>
+</html>
