@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FreshMart Voice Assistant</title>
 <style>
   :root {
@@ -17,25 +17,87 @@
     }
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--fg);
+    margin: 0; background: var(--bg); color: var(--fg); overflow: hidden;
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
-  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-  h2 { font-size: 1.05rem; margin: 0 0 10px; }
-  .panel-sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+
+  /* The page is exactly one screen tall. Only the chat and the product grid scroll,
+     so the record bar never moves away from you. */
+  .app {
+    height: 100vh; height: 100dvh; max-width: 1100px; margin: 0 auto; padding: 12px 16px 0;
+    display: flex; flex-direction: column;
+  }
+  .topbar { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 10px; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  .sub { color: var(--muted); margin: 0; font-size: 0.85rem; }
+  .tabs { display: none; gap: 6px; }
+  .layout {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px;
+  }
+  .pane { min-height: 0; display: flex; flex-direction: column; }
+
+  button {
+    font: inherit; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    color: var(--fg); padding: 10px 18px; cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ---- assistant pane ---- */
+  #chat {
+    flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+    padding: 4px 4px 12px; overscroll-behavior: contain;
+  }
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 320px; }
+  .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); }
+  .msg.agent { align-self: flex-start; background: var(--card); }
+  .msg.note { align-self: center; background: none; color: var(--muted); font-size: 0.85rem; }
+
+  #timings-box { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin-bottom: 8px; font-size: 0.85rem; }
+  summary { cursor: pointer; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  td { padding: 4px 0; border-top: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .perceived td { font-weight: 600; }
+
+  #dock {
+    flex: none; background: var(--bg); border-top: 1px solid var(--line);
+    padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+  }
+  #status { color: var(--muted); min-height: 1.5em; font-size: 0.9rem; margin-bottom: 8px; }
+  #status.error { color: var(--danger); }
+  .dock-row { display: flex; gap: 12px; align-items: center; }
+  #record {
+    flex: 1; background: var(--accent); color: var(--accent-fg); border-color: transparent;
+    font-weight: 600; font-size: 1.05rem; padding: 14px 18px;
+  }
+  #record.recording { background: var(--danger); color: #fff; }
+  #record.recording::before {
+    content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
+    background: #fff; animation: pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { #record.recording::before { animation: none; } }
+  audio { width: 100%; height: 32px; margin-top: 10px; }
+
+  /* ---- catalog pane ---- */
+  h2 { font-size: 1.05rem; margin: 0 0 4px; flex: none; }
+  .panel-sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 10px; flex: none; }
   #search {
-    width: 100%; font: inherit; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
+    flex: none; width: 100%; font: inherit; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
     background: var(--card); color: var(--fg); margin-bottom: 10px;
   }
-  #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  #chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .chip { padding: 5px 12px; font-size: 0.85rem; }
   .chip.active { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
-  .toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; }
-  #catalog-status { color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
-  #products { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .toggle { flex: none; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
+  #catalog-status { flex: none; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
+  #products {
+    flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding-bottom: 16px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px;
+  }
   .product { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
   .product.out { opacity: 0.6; }
   .product .name { font-weight: 600; }
@@ -46,66 +108,61 @@
   .badge.ok { color: var(--accent); }
   .badge.low { color: #b45309; }
   .badge.none { color: var(--danger); }
-  h1 { font-size: 1.25rem; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.9rem; }
-  #controls { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-  button {
-    font: inherit; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
-    color: var(--fg); padding: 10px 18px; cursor: pointer;
+
+  /* ---- narrow screens: one pane at a time, switched with the tabs ---- */
+  @media (max-width: 860px) {
+    .tabs { display: flex; }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .pane { display: none; }
+    .layout[data-view="assistant"] #assistant, .layout[data-view="catalog"] #catalog { display: flex; }
+    .tab.active { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+    .sub { display: none; }
   }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  #record { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; min-width: 190px; }
-  #record.recording { background: var(--danger); color: #fff; }
-  #status { color: var(--muted); min-height: 1.5em; margin: 8px 0 16px; }
-  #status.error { color: var(--danger); }
-  #chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
-  .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
-  .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); }
-  .msg.agent { align-self: flex-start; background: var(--card); }
-  .msg.note { align-self: center; background: none; color: var(--muted); font-size: 0.85rem; }
-  details { border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; }
-  summary { cursor: pointer; color: var(--muted); }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
-  td { padding: 4px 0; border-top: 1px solid var(--line); }
-  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-  .perceived td { font-weight: 600; }
-  audio { width: 100%; margin-top: 12px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>FreshMart Voice Assistant</h1>
-  <p class="sub">Press Record, ask about a product, press Stop. Turn-based version: it answers after you stop.</p>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>FreshMart Voice Assistant</h1>
+      <p class="sub">Press Record, ask about a product, press Stop. Turn-based version.</p>
+    </div>
+    <nav class="tabs" aria-label="Views">
+      <button type="button" class="tab active" data-view="assistant">Assistant</button>
+      <button type="button" class="tab" data-view="catalog">Catalog</button>
+    </nav>
+  </header>
 
-  <div class="layout">
-  <section id="assistant">
-  <div id="controls">
-    <button id="record" type="button">Record</button>
-    <button id="reset" type="button">New conversation</button>
+  <div class="layout" id="layout" data-view="assistant">
+    <section id="assistant" class="pane" aria-label="Assistant">
+      <div id="chat" aria-live="polite"></div>
+
+      <details id="timings-box" hidden>
+        <summary id="timings-summary">Timings</summary>
+        <table id="timings"></table>
+      </details>
+
+      <div id="dock">
+        <div id="status" role="status">Ready.</div>
+        <div class="dock-row">
+          <button id="record" type="button">Record</button>
+          <button id="reset" type="button">New conversation</button>
+        </div>
+        <audio id="player" controls hidden></audio>
+      </div>
+    </section>
+
+    <section id="catalog" class="pane" aria-label="Store catalog">
+      <h2>What we sell</h2>
+      <p class="panel-sub">Browse the shelves, then ask the assistant about anything you see.</p>
+      <input id="search" type="search" placeholder="Search products, brands, sizes..." autocomplete="off">
+      <div id="chips"></div>
+      <label class="toggle"><input id="in-stock-only" type="checkbox"> In stock only</label>
+      <div id="catalog-status">Loading products...</div>
+      <div id="products"></div>
+    </section>
   </div>
-  <div id="status" role="status">Ready.</div>
-
-  <div id="chat"></div>
-
-  <details id="timings-box" hidden>
-    <summary>Timings and tool calls (last question)</summary>
-    <table id="timings"></table>
-  </details>
-
-  <audio id="player" controls hidden></audio>
-  </section>
-
-  <section id="catalog" aria-label="Store catalog">
-    <h2>What we sell</h2>
-    <p class="panel-sub">Browse the shelves, then ask the assistant about anything you see.</p>
-    <input id="search" type="search" placeholder="Search products, brands, sizes..." autocomplete="off">
-    <div id="chips"></div>
-    <label class="toggle"><input id="in-stock-only" type="checkbox"> In stock only</label>
-    <div id="catalog-status">Loading products...</div>
-    <div id="products"></div>
-  </section>
-  </div>
-</main>
+</div>
 
 <script>
 (() => {
@@ -114,14 +171,18 @@
   const statusEl = document.getElementById('status');
   const chatEl = document.getElementById('chat');
   const timingsBox = document.getElementById('timings-box');
+  const timingsSummary = document.getElementById('timings-summary');
   const timingsEl = document.getElementById('timings');
   const player = document.getElementById('player');
+  const layout = document.getElementById('layout');
+  const tabs = document.querySelectorAll('.tab');
 
   const MIN_RECORDING_MS = 400;
   let stream = null;
   let recorder = null;
   let chunks = [];
   let recordingStartedAt = 0;
+  let stopPressedAt = 0;
   let state = 'idle'; // idle | recording | processing
 
   const setStatus = (text, isError = false) => {
@@ -129,12 +190,23 @@
     statusEl.classList.toggle('error', isError);
   };
 
+  const showEmptyState = () => {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'Press Record and ask about a product, for example "Do you have Pepsi?". Space also starts and stops.';
+    chatEl.replaceChildren(empty);
+  };
+
+  const scrollChatToEnd = () => { chatEl.scrollTop = chatEl.scrollHeight; };
+
   const addMessage = (kind, text) => {
+    const empty = chatEl.querySelector('.empty');
+    if (empty) empty.remove();
     const el = document.createElement('div');
     el.className = 'msg ' + kind;
     el.textContent = text;
     chatEl.appendChild(el);
-    el.scrollIntoView({ block: 'nearest' });
+    scrollChatToEnd();
   };
 
   const pickMimeType = () => {
@@ -170,7 +242,6 @@
     setStatus('Listening... press Stop when you are done.');
   }
 
-  let stopPressedAt = 0;
   function stopRecording() {
     stopPressedAt = performance.now();
     setState('processing');
@@ -182,7 +253,7 @@
   async function handleRecordingStopped(mimeType) {
     if (performance.now() - recordingStartedAt < MIN_RECORDING_MS) {
       setState('idle');
-      setStatus('That was too short. Hold the conversation a little longer and try again.', true);
+      setStatus('That was too short. Press Record and speak a little longer.', true);
       return;
     }
     const blob = new Blob(chunks, { type: mimeType });
@@ -232,6 +303,10 @@
 
   function renderTimings(data, perceivedMs) {
     const t = data.timings;
+    let summary = 'Last answer: speech-to-text ' + t.stt_ms + ' ms \u00b7 agent ' + t.agent_ms + ' ms \u00b7 text-to-speech ' + t.tts_ms + ' ms';
+    if (perceivedMs !== null) summary += ' \u00b7 you waited ' + Math.round(perceivedMs) + ' ms';
+    timingsSummary.textContent = summary;
+
     const rows = [
       ['Speech-to-text', t.stt_ms + ' ms'],
       ['Agent total', t.agent_ms + ' ms'],
@@ -266,7 +341,7 @@
 
   resetBtn.addEventListener('click', async () => {
     try { await fetch('/api/reset', { method: 'POST' }); } catch (err) { /* ignore */ }
-    chatEl.replaceChildren();
+    showEmptyState();
     timingsBox.hidden = true;
     player.hidden = true;
     player.removeAttribute('src');
@@ -274,12 +349,20 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.code === 'Space' && event.target === document.body) {
+    const target = event.target;
+    const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+    if (event.code === 'Space' && !typing && target.tagName !== 'BUTTON') {
       event.preventDefault();
       recordBtn.click();
     }
   });
 
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    layout.dataset.view = tab.dataset.view;
+    tabs.forEach((other) => other.classList.toggle('active', other === tab));
+  }));
+
+  showEmptyState();
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     recordBtn.disabled = true;
     setStatus('This browser cannot record audio. Use a recent Chrome, Edge or Firefox on http://localhost.', true);
