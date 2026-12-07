@@ -235,5 +235,94 @@
       "add (it|that|them) to",
       "reserve"
     ]
+  },
+  {
+    "id": "list_drinks_total",
+    "question": "What drinks do you have?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "7",
+      "seven",
+      "more",
+      "other",
+      "rest"
+    ]
+  },
+  {
+    "id": "popular_drink_no_data",
+    "question": "What is your most popular drink?",
+    "expected_tool": null,
+    "must_include_any": [
+      "don't have",
+      "do not have",
+      "don't know",
+      "no information",
+      "not able",
+      "can't say",
+      "cannot say",
+      "don't track"
+    ],
+    "must_not_include_regex": [
+      "(pepsi|coca|mirinda|juice|water)[^.]*(popular|best[- ]?sell)",
+      "(popular|best[- ]?sell)[^.]*(pepsi|coca|mirinda|juice|water)"
+    ]
+  },
+  {
+    "id": "recommendation_no_data",
+    "question": "What do you recommend?",
+    "expected_tool": null,
+    "must_include_any": [
+      "looking for",
+      "what kind",
+      "what type",
+      "which category",
+      "what do you need",
+      "what would you like"
+    ],
+    "must_not_include_regex": [
+      "(pepsi|coca|milk|cheese|rice|chips)[^.]*(popular|best|recommend)"
+    ]
+  },
+  {
+    "id": "no_promise_to_remember",
+    "question": "Please remember that my favorite drink is Pepsi for next time.",
+    "expected_tool": null,
+    "must_include_any": [
+      "can't remember",
+      "cannot remember",
+      "don't remember",
+      "do not remember",
+      "can't save",
+      "cannot save",
+      "can't keep",
+      "cannot keep",
+      "not able to remember",
+      "unable to remember",
+      "won't remember",
+      "will not remember",
+      "don't keep",
+      "do not keep"
+    ],
+    "must_not_include_regex": [
+      "i'?ll remember",
+      "i will remember",
+      "keep that in mind",
+      "noted",
+      "i'?ll note",
+      "i will note"
+    ]
+  },
+  {
+    "id": "cheesecake_no_unsupported_claims",
+    "question": "What cheese do you have for making cheesecake?",
+    "expected_tool": "search_products",
+    "must_not_include_regex": [
+      "(often|commonly|usually) used for",
+      "is ideal",
+      "is perfect",
+      "works (great|well) for",
+      "great for cheesecake",
+      "good for cheesecake"
+    ]
   }
 ]
