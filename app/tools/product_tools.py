@@ -181,9 +181,17 @@ def search_products(
     scored.sort(key=lambda item: (-item[0], item[1]["name"].lower(), item[1]["brand"].lower()))
     matches = [_row_to_dict(row, score) for score, row in scored[:limit]]
 
-    result = {"query": query, "count": len(matches), "matches": matches}
+    # total_count is how many products match; count is how many are returned. They differ when the
+    # list was cut by `limit`, and the model must know, or it will present a partial list as complete.
+    total = len(scored)
+    result = {"query": query, "count": len(matches), "total_count": total, "matches": matches}
     if not matches:
         result["note"] = "No matching products in the catalog."
+    elif total > len(matches):
+        result["note"] = (
+            f"Showing {len(matches)} of {total} matching products. Tell the customer how many match in total "
+            "and offer to narrow down by brand or size, or search again with a higher limit."
+        )
     return result
 
 
@@ -223,7 +231,8 @@ TOOL_SCHEMAS = [
                 "product, its price, stock, size or brand, to compare products, or to list products "
                 "in a category. Put only the product keywords in 'query' (brand, product, size), "
                 "for example 'Pepsi 1 liter'. Returns matches ranked by relevance, each with price, "
-                "stock, size and description."
+                "stock, size and description. The result has total_count: if it is larger than count, "
+                "more products match than are shown."
             ),
             "parameters": {
                 "type": "object",
