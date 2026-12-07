@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.catalog import list_products
@@ -97,6 +98,9 @@ def create_app(service: VoiceService | None = None, db_path: str | Path | None =
     def client_timing(timing: ClientTiming):
         get_service().log_client_timing(timing.request_id, timing.perceived_ms)
         return {"ok": True}
+
+    # The page's stylesheet and scripts: /static/css/style.css, /static/js/app.js, /static/js/catalog.js
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     return app
 
