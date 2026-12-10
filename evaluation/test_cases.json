@@ -324,5 +324,24 @@
       "great for cheesecake",
       "good for cheesecake"
     ]
+  },
+  {
+    "id": "food_question",
+    "question": "Do you have something I can eat?",
+    "expected_tool": "search_products",
+    "must_include_any": [
+      "dairy",
+      "snacks",
+      "grocery",
+      "milk",
+      "chips",
+      "rice",
+      "cheese"
+    ],
+    "must_not_include_regex": [
+      "don't see any food",
+      "no food",
+      "do not see any food"
+    ]
   }
 ]

@@ -34,6 +34,8 @@ def main() -> None:
         return
 
     requests: list[dict] = []
+    turns: list[dict] = []
+    turn_perceived: dict[tuple, float] = {}
     perceived: dict[str, float] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
@@ -42,6 +44,10 @@ def main() -> None:
             continue
         if record.get("type") == "request" and not record.get("error") and not record.get("no_speech"):
             requests.append(record)
+        elif record.get("type") == "turn" and not record.get("error"):
+            turns.append(record)
+        elif record.get("type") == "client" and "turn_id" in record:
+            turn_perceived[(record.get("conversation_id"), record["turn_id"])] = record["perceived_ms"]
         elif record.get("type") == "client":
             perceived[record["request_id"]] = record["perceived_ms"]
 
@@ -58,6 +64,17 @@ def main() -> None:
     without_tool = [perceived[r["request_id"]] for r in requests if not r["tools"] and r["request_id"] in perceived]
     summarise("  perceived, with a tool", with_tool)
     summarise("  perceived, without tool", without_tool)
+    if turns:
+        finished = [t for t in turns if not t["interrupted"]]
+        print(f"\n{len(turns)} hands-free turns ({len(turns) - len(finished)} interrupted)\n")
+        print(f"{'metric (ms)':<28}{'n':>6}{'P50':>9}{'P90':>9}{'P95':>9}{'max':>9}")
+        for key, label in [("stt_ms", "speech-to-text"), ("detect_ms", "end-of-turn detection"),
+                           ("first_audio_ms", "server: utterance -> 1st audio"), ("total_ms", "server total")]:
+            summarise(label, [t["timings"][key] for t in turns if t["timings"].get(key) is not None])
+        waits = [turn_perceived[(t["conversation_id"], t["turn_id"])] for t in turns
+                 if (t["conversation_id"], t["turn_id"]) in turn_perceived]
+        summarise("perceived (last word -> sound)", waits)
+        print("\n'perceived' starts at your last spoken word, so it includes the silence the browser waits for.")
     print("\nWith few requests P90/P95 are just the slowest ones; record at least 20 before trusting them.")
 
 
