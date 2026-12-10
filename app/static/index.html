@@ -11,7 +11,7 @@
   <header class="topbar">
     <div>
       <h1>FreshMart Voice Assistant</h1>
-      <p class="sub">Press Record, ask about a product, press Stop. Turn-based version.</p>
+      <p class="sub">Press Start conversation and just talk. You can interrupt me at any time.</p>
     </div>
     <nav class="tabs" aria-label="Views">
       <button type="button" class="tab active" data-view="assistant">Assistant</button>
@@ -31,7 +31,8 @@
       <div id="dock">
         <div id="status" role="status">Ready.</div>
         <div class="dock-row">
-          <button id="record" type="button">Record</button>
+          <button id="live" type="button">Start conversation</button>
+          <button id="record" type="button" title="Push to talk: press, speak, press again">Record</button>
           <button id="reset" type="button">New conversation</button>
         </div>
         <audio id="player" controls hidden></audio>
@@ -51,6 +52,10 @@
 </div>
 
 
+<script src="/static/js/audio-utils.js" defer></script>
+<script src="/static/js/vad.js" defer></script>
+<script src="/static/js/player.js" defer></script>
+<script src="/static/js/conversation.js" defer></script>
 <script src="/static/js/app.js" defer></script>
 <script src="/static/js/catalog.js" defer></script>
 </body>

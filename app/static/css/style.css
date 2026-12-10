@@ -47,6 +47,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
 .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); }
 .msg.agent { align-self: flex-start; background: var(--card); }
+.msg.pending { opacity: 0.65; font-style: italic; }
+.msg.agent.interrupted { border: 1px dashed var(--line); }
+.msg .unheard { opacity: 0.4; }
 .msg.note { align-self: center; background: none; color: var(--muted); font-size: 0.85rem; }
 
 #timings-box { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin-bottom: 8px; font-size: 0.85rem; }
@@ -63,17 +66,27 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 #status { color: var(--muted); min-height: 1.5em; font-size: 0.9rem; margin-bottom: 8px; }
 #status.error { color: var(--danger); }
 .dock-row { display: flex; gap: 12px; align-items: center; }
-#record {
+#live {
   flex: 1; background: var(--accent); color: var(--accent-fg); border-color: transparent;
   font-weight: 600; font-size: 1.05rem; padding: 14px 18px;
 }
-#record.recording { background: var(--danger); color: #fff; }
+#live.on { background: var(--danger); color: #fff; }
+#live.on::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
+  background: #fff; opacity: 0.5;
+}
+body[data-live="hearing"] #live.on::before { opacity: 1; animation: pulse 0.6s ease-in-out infinite; }
+body[data-live="speaking"] #live.on::before { opacity: 1; animation: pulse 1.2s ease-in-out infinite; }
+#record { flex: none; padding: 10px 16px; }
+#record.recording { background: var(--danger); color: #fff; border-color: transparent; }
 #record.recording::before {
   content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
   background: #fff; animation: pulse 1s ease-in-out infinite;
 }
 @keyframes pulse { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { #record.recording::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #record.recording::before, body[data-live] #live.on::before { animation: none; }
+}
 audio { width: 100%; height: 32px; margin-top: 10px; }
 
 /* ---- catalog pane ---- */

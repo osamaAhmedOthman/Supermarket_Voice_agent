@@ -31,7 +31,8 @@ def test_index_has_no_inline_style_or_script_code():
 
 def test_every_local_reference_exists_on_disk():
     refs = re.findall(r'(?:href|src)="(/static/[^"]+)"', index_html())
-    assert {"/static/css/style.css", "/static/js/app.js", "/static/js/catalog.js"} <= set(refs)
+    assert {"/static/css/style.css", "/static/js/app.js", "/static/js/catalog.js", "/static/js/conversation.js",
+            "/static/js/vad.js", "/static/js/audio-utils.js", "/static/js/player.js"} <= set(refs)
     for ref in refs:
         assert (STATIC_DIR / ref.removeprefix("/static/")).is_file(), ref
 
@@ -43,6 +44,8 @@ def test_static_files_are_served_with_the_right_types():
         "/static/css/style.css": "text/css",
         "/static/js/app.js": "javascript",
         "/static/js/catalog.js": "javascript",
+        "/static/js/conversation.js": "javascript",
+        "/static/js/worklet.js": "javascript",
     }
     for path, content_type in expected.items():
         response = client.get(path)
@@ -54,7 +57,7 @@ def test_every_element_id_used_by_the_scripts_exists_in_the_html():
     html = index_html()
     ids = set(re.findall(r'\sid="([^"]+)"', html))
     used = set()
-    for name in ("app.js", "catalog.js"):
+    for name in ("app.js", "catalog.js", "conversation.js"):
         code = (STATIC_DIR / "js" / name).read_text(encoding="utf-8")
         used |= set(re.findall(r"getElementById\('([^']+)'\)", code))
     assert used - ids == set()
