@@ -1,0 +1,207 @@
+[
+ {
+  "text": "Hi.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Hello, how are you?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Do you have Pepsi?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "How much is the white cheese?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "I want two salted chips.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "No, thank you.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "What do you have in drinks?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Tell me about the milk.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Is the Coca-Cola available?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "That's all for now.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Okay, how much will two salted chips cost?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Can you tell me the price of rice?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Thanks.",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Do you have something I can eat?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "Which one is cheaper?",
+  "complete": true,
+  "truth": true
+ },
+ {
+  "text": "I want",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "I want two",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Do you have",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "How much is the",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Can I get some of the",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "I'm looking for...",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Um,",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Uh",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "I would like to buy a bottle of",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "What is the price of",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "So I was thinking, and",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Do you have Pepsi and",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Tell me about",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Okay so,",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "I need to\u2026",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Can you tell me",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Where is",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "I want the one with",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Hmm.",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Is there",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "How many",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "Because",
+  "complete": false,
+  "truth": false
+ },
+ {
+  "text": "do you have pepsi",
+  "complete": null,
+  "truth": true
+ },
+ {
+  "text": "how much is rice",
+  "complete": null,
+  "truth": true
+ },
+ {
+  "text": "two chips please",
+  "complete": null,
+  "truth": true
+ },
+ {
+  "text": "what about juice",
+  "complete": null,
+  "truth": true
+ }
+]
