@@ -1,19 +1,29 @@
 # FreshMart Supermarket Voice Assistant
 
-FreshMart is a turn-based supermarket assistant. A customer records a question in
-the browser and presses Stop; the app transcribes the recording, answers product
-questions using the local catalog, and plays a spoken response. The browser also
-includes a searchable product catalog panel.
+FreshMart is a voice-first supermarket assistant with two ways to talk: a
+hands-free live conversation, or push-to-talk recording. It transcribes customer
+speech, answers product questions using the local catalog, and speaks its
+response. The browser also includes a searchable product catalog panel.
 
-Speech recognition uses Groq Whisper. Speech synthesis runs locally with Piper.
-The LLM provider can be Groq or an OpenAI-compatible Ollama endpoint.
+Speech recognition uses Groq Whisper and speech synthesis runs locally with
+Piper. The product agent can use Groq or an OpenAI-compatible Ollama endpoint.
+The live conversation streams spoken sentences as they are generated and can be
+interrupted while speaking.
 
 ## Features
 
-- Voice question -> speech-to-text -> LLM agent -> text-to-speech workflow.
+- Hands-free, full-duplex conversation over a WebSocket, with streamed
+  sentence-by-sentence speech and immediate barge-in.
+- Push-to-talk upload-and-response voice workflow remains available.
+- Browser-side voice activity detection (VAD) splits speech at pauses; server-side
+  turn detection distinguishes a completed thought from an unfinished phrase.
+- Conversation history is kept per live WebSocket connection. On interruption,
+  only the portion of the answer the customer heard is retained.
+- Product agent with streamed or regular LLM completions and product-search tools.
 - Product search and details backed by SQLite, with fuzzy matching, aliases,
   product-size matching, stock, and category/brand filters.
-- A browser UI for recording questions, playing answers, and browsing products.
+- Browser UI for live conversation, push-to-talk, playback, timings, and product
+  browsing.
 - Conversation reset, health endpoint, upload validation, and stage-by-stage
   voice latency measurements.
 - Live model evaluation and an uploader for a 28-example LangSmith
@@ -58,6 +68,13 @@ in `OLLAMA_MODEL` available locally.
 | `VOICES_DIR` | `data/voices` | Location of downloaded Piper voice files |
 | `DB_PATH` | `data/supermarket.db` | SQLite database path |
 | `VOICE_LOG_PATH` | `evaluation/results/voice_requests.jsonl` | Voice request and latency log |
+| `TURN_DETECTOR` | `hybrid` | End-of-turn strategy: `hybrid` uses rules then an LLM; `rules` stays offline |
+| `TURN_MODEL` | (main chat model) | Optional model for ambiguous end-of-turn decisions |
+| `HOLD_SECONDS` | `2.0` | How long to wait for more speech after an unfinished phrase |
+| `MAX_HOLDS` | `2` | Maximum consecutive waits for the rest of an utterance |
+| `VAD_SILENCE_MS` | `500` | Browser silence duration that ends a speech chunk |
+| `BARGE_IN_MS` | `250` | Speech duration while the assistant talks that triggers interruption |
+| `STREAMING_LLM` | `true` | Stream LLM output in live mode; `false` uses a regular completion |
 | `LANGSMITH_TRACING` | `false` | Set to `true` to enable LangSmith traces |
 | `LANGSMITH_API_KEY` | (unset) | LangSmith API key |
 | `LANGSMITH_PROJECT` | `supermarket-voice-agent` | LangSmith project name |
@@ -89,8 +106,42 @@ Start the FastAPI server from the repository root:
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [http://localhost:8000](http://localhost:8000). Record a question and press
-Stop to submit it; responses are turn-based rather than streaming.
+Open [http://localhost:8000](http://localhost:8000). Choose **Start
+conversation** to talk hands-free: pauses submit speech automatically, the
+assistant speaks as it generates its answer, and you can interrupt it by
+speaking. Choose **Record** for push-to-talk: record a complete question and
+press Stop to submit it and wait for the full response.
+
+Hands-free mode requires browser support for WebSockets, microphone capture,
+and AudioWorklet. Use a recent Chrome, Edge, or Firefox, and open the app on
+`localhost` or over HTTPS so the browser permits microphone access.
+
+## Voice interaction architecture
+
+In hands-free mode, each browser connection has its own conversation session:
+
+1. The browser captures microphone audio in an AudioWorklet, converts it to
+   16 kHz mono frames, and uses adaptive loudness-based VAD to detect speech,
+   pauses, and interruptions. A short pre-roll preserves the beginning of a
+   spoken phrase.
+2. At a pause, the browser sends the audio chunk to `/ws/conversation`.
+   Groq Whisper transcribes it. The server checks whether the words form a
+   complete turn using rules first, then an optional LLM for ambiguous text.
+   If the phrase appears unfinished, it waits for more speech up to the
+   configured hold limit; if the classifier is unavailable, a three-word
+   fallback is used.
+3. `StreamingAgent` uses the product agent's prompt and tools. With
+   `STREAMING_LLM=true`, generated text is split into sentences, synthesized
+   locally with Piper, and sent to the browser as individual WAV chunks. The
+   browser queues them in order and plays them back-to-back.
+4. If the customer speaks over the assistant, the browser stops playback and
+   reports how much of each sentence played. The server cancels the active
+   answer and commits only the portion heard to that connection's conversation
+   history.
+
+Push-to-talk remains a separate request/response path: the browser uploads one
+recording to `/api/voice`, and the server returns the transcript, complete
+answer, audio, tool calls, and timings.
 
 Available routes:
 
@@ -99,12 +150,13 @@ Available routes:
 | `GET` | `/` | Browser app |
 | `GET` | `/api/health` | Service and model status |
 | `GET` | `/api/products` | Product catalog for the browser |
-| `POST` | `/api/voice` | Transcribe audio and return answer/audio |
-| `POST` | `/api/reset` | Clear conversation history |
-| `POST` | `/api/client-timing` | Record browser-perceived response latency |
+| `POST` | `/api/voice` | Push-to-talk: transcribe an uploaded recording and return the complete answer/audio |
+| `POST` | `/api/reset` | Reset history for the push-to-talk agent |
+| `POST` | `/api/client-timing` | Record push-to-talk browser-perceived response latency |
+| `WS` | `/ws/conversation` | Hands-free live conversation, streamed audio, interruption, reset, and client metrics |
 
-The voice endpoint accepts an audio file up to 10 MiB. The database must be
-initialized and the Piper voice downloaded before starting the server.
+The push-to-talk voice endpoint accepts an audio file up to 10 MiB. The database
+must be initialized and the Piper voice downloaded before starting the server.
 
 ## Run the text chat
 
@@ -122,7 +174,8 @@ Run the local automated tests:
 uv run pytest
 ```
 
-Run the 21-case live Groq evaluation (requires a Groq API key):
+Run the 27-case live product-agent evaluation (requires the configured LLM
+provider to be available):
 
 ```powershell
 uv run python -m evaluation.run_eval
@@ -134,6 +187,17 @@ The default 6,500-token/minute budget intentionally pauses between cases to
 reduce Groq rate-limit errors. Use `--tpm 0` to disable pacing if your quota
 allows it; this can result in HTTP 429 responses. Results are saved to
 `evaluation/results/latest.json`.
+
+Evaluate the end-of-turn detector on its 41 labeled utterances:
+
+```powershell
+uv run python -m evaluation.run_turn_eval
+uv run python -m evaluation.run_turn_eval --llm
+```
+
+The default evaluation is offline and reports accuracy, premature cut-ins,
+late responses, decision sources, and mean latency. `--llm` also evaluates the
+hybrid path on ambiguous utterances using the configured chat model.
 
 Upload or refresh the product catalog evaluation dataset:
 
@@ -156,17 +220,22 @@ After using the voice app, summarize its latency log:
 uv run python -m scripts.voice_latency_report
 ```
 
-The report includes P50/P90/P95 and maximum values for speech-to-text, agent,
-text-to-speech, server total, and browser-perceived latency when available.
+The report includes P50/P90/P95 and maximum values for push-to-talk speech
+recognition, agent, synthesis, server total, and browser-perceived latency. For
+hands-free turns it also reports turn-detection time, time to first audio,
+server total, interruption counts, and perceived time from the customer's last
+spoken word to the first sound.
 
 ## Project layout
 
 ```text
 app/
-  agent/       LLM provider selection and conversational agent
+  agent/       LLM provider selection, product agent, and streaming agent
+  turn/        Rule-based and hybrid end-of-turn detection
   database/    SQLite schema and connection helpers
-  speech/      Groq Whisper STT, Piper TTS, speech text cleanup and settings
-  static/      Browser voice assistant and catalog UI
+  speech/      Groq Whisper STT, Piper TTS, sentence splitting, and settings
+  static/      Browser UI, VAD, audio capture, playback, and catalog
+  conversation.py  Per-WebSocket conversation lifecycle and barge-in handling
   catalog.py   Product listing for the browser
   main.py      FastAPI routes and application startup
   voice_service.py
@@ -179,8 +248,14 @@ scripts/
   voice_latency_report.py
 evaluation/
   run_eval.py
+  run_turn_eval.py
   upload_product_dataset.py
   test_cases.json
+  turn_cases.json
 tests/
-  Product, agent, speech-text, dataset, and voice-service tests
+  Backend, WebSocket, turn-detection, sentence-splitting, and voice-service tests
+  js/             Node.js unit tests for browser audio, VAD, and playback
 ```
+
+The JavaScript unit tests run as part of `uv run pytest` when Node.js 18 or
+newer is installed; they are skipped when Node.js is unavailable.
