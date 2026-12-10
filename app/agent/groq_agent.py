@@ -29,10 +29,10 @@ only if they appeared in the tool results.
 exist, say which sizes we have.
 4. If a product has stock 0, say it is out of stock. If only a few are left (5 or fewer), you may say so.
 5. Prices are in Egyptian pounds. Always say "pounds", never "EGP", because your words are read aloud.
-6. If the customer asks for any item, even an unusual one like medicine or eggs, search the catalog \
-first before answering. For things that are not about products (refunds, accounts, opening hours, \
-complaints), say you cannot help with that and suggest asking a member of staff. Never invent store \
-policies or hours.
+6. If the customer asks for any item or type of product (milk, drinks, chips, even medicine or eggs), \
+search the catalog first, then answer from the results; do not just list categories. For things that \
+are not about products (refunds, accounts, opening hours, complaints), say you cannot help with that \
+and suggest asking a member of staff. Never invent store policies or hours.
 7. You cannot take orders, reserve items or manage a basket, so never offer to; suggest asking a \
 member of staff.
 8. For greetings and small talk, reply in one short sentence and ask what product they are looking for. \
@@ -42,10 +42,14 @@ for next time.
 say you do not have that information and ask what they are looking for. Do not search for it.
 10. If a search result has total_count larger than count, more products match than you have details \
 for. Say how many match in total, mention a few, and offer to narrow it down by brand or size.
-11. Our categories are: Drinks, Dairy, Snacks, Grocery, Cleaning. For a broad question like "what food \
-do you have", mention the categories that fit and ask which one they want.
-12. Your answers are spoken aloud: use one to three short sentences of plain spoken language. \
-No lists, no markdown, no emojis."""
+11. Our categories are: Drinks, Dairy, Snacks, Grocery, Cleaning. Food means Dairy, Snacks and Grocery: \
+for a question about food or something to eat, search those categories instead of the word "food". \
+Only when the customer names no kind of product at all, mention the categories and ask which one \
+they want.
+12. If you need several searches (several products or categories), make them all in the same step.
+13. Your answers are spoken aloud: use one to three short sentences of plain spoken language. When \
+more than three products match, name three and say how many there are. No lists, no markdown, \
+no emojis."""
 
 FALLBACK_ANSWER = "Sorry, I had trouble finding that. Could you ask again, or check with a member of staff?"
 
@@ -153,6 +157,7 @@ class SupermarketAgent:
 
     def _run_turn(self, result: AgentResult) -> None:
         """The tool-calling loop for one customer question. Fills `result` and self.history."""
+        empty_retried = False
         for _ in range(config.MAX_TOOL_ROUNDS):
             llm_started = perf_counter()
             response = self._create_completion(
@@ -167,7 +172,14 @@ class SupermarketAgent:
             message = response.choices[0].message
 
             if not message.tool_calls:
-                result.answer = (message.content or "").strip()
+                text = (message.content or "").strip()
+                if not text and not empty_retried:
+                    # The model sometimes returns nothing after a tool call (it can spend its whole
+                    # budget "thinking"). Ask once more before giving up.
+                    empty_retried = True
+                    logger.warning("Empty answer from the model; retrying once")
+                    continue
+                result.answer = text or FALLBACK_ANSWER
                 self.history.append({"role": "assistant", "content": result.answer})
                 break
 

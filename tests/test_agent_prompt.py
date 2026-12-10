@@ -20,8 +20,20 @@ def test_prices_are_spoken_as_pounds_not_egp():
     assert 'never "EGP"' in PROMPT
 
 
-def test_item_requests_are_searched_before_refusing():
-    assert "search the catalog first" in PROMPT
+def test_item_requests_are_searched_before_answering():
+    assert "search the catalog first" in PROMPT and "do not just list categories" in PROMPT
+
+
+def test_food_questions_search_the_food_categories():
+    assert "Food means Dairy, Snacks and Grocery" in PROMPT
+
+
+def test_several_searches_go_out_together():
+    assert "make them all in the same step" in PROMPT
+
+
+def test_long_lists_are_kept_short_for_speech():
+    assert "name three and say how many there are" in PROMPT
 
 
 def test_orders_and_baskets_are_a_separate_rule():
