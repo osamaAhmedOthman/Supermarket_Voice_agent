@@ -83,7 +83,10 @@
     // ------------------------------------------------------------------ microphone side
     _onFrame(frame, nowMs) {
       if (!this.detector || !this.isOn) return;
-      for (const event of this.detector.process(frame, nowMs, this.player.isActive())) {
+      const events = this.detector.process(frame, nowMs, this.player.isActive());
+      this._frames = (this._frames || 0) + 1;
+      if (this._frames % 3 === 0) this.ui.setLevel(this.detector.lastLevel, this.detector.lastThreshold);   // every 60 ms is plenty
+      for (const event of events) {
         if (event.type === 'speech_start') this._setMode('hearing');
         else if (event.type === 'barge_in') this._bargeIn();
         else if (event.type === 'speech_end') this._sendUtterance(event);
@@ -187,7 +190,7 @@
   }
 
   // ---------------------------------------------------------------------------------- page drawing
-  function createDomUi({ doc, chatEl, statusEl, liveBtn, recordBtn, timingsBox, timingsSummary }) {
+  function createDomUi({ doc, chatEl, statusEl, liveBtn, recordBtn, timingsBox, timingsSummary, meterFill, meterMark }) {
     let userBubble = null;
     const agentBubbles = new Map();   // turn -> { el, heard, full }
     let lastTimings = '';
@@ -216,6 +219,13 @@
         liveBtn.classList.toggle('on', on);
         recordBtn.disabled = on;
         if (text) this.setStatus(text);
+      },
+      setLevel(level, threshold) {
+        if (!meterFill) return;
+        const scale = (value) => Math.min(100, Math.sqrt(value / 0.25) * 100);   // square root: quiet sounds stay visible
+        meterFill.style.width = scale(level) + '%';
+        meterFill.classList.toggle('hot', level > threshold);
+        if (meterMark) meterMark.style.left = scale(threshold) + '%';
       },
       setStatus(text, isError = false) {
         statusEl.textContent = text;
@@ -282,8 +292,11 @@
 
   // ---------------------------------------------------------------------------------- the real thing
   async function createBrowserCapture(onFrame) {
+    // Open the page with ?mic=raw to switch off the browser's own noise suppression, echo cancellation and
+    // automatic gain. They help with speakers and hurt with some microphones: try both and compare the transcripts.
+    const raw = new URLSearchParams(location.search).get('mic') === 'raw';
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { channelCount: 1, echoCancellation: !raw, noiseSuppression: !raw, autoGainControl: !raw },
     });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     try {
@@ -326,6 +339,8 @@
       recordBtn: document.getElementById('record'),
       timingsBox: document.getElementById('timings-box'),
       timingsSummary: document.getElementById('timings-summary'),
+      meterFill: document.getElementById('meter-fill'),
+      meterMark: document.getElementById('meter-mark'),
     });
 
     const supported = window.WebSocket && window.AudioWorkletNode && navigator.mediaDevices;

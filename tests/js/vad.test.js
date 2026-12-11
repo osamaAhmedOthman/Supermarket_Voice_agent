@@ -145,3 +145,12 @@ test('talking right from the first frame is still noticed (the learned noise lev
   assert.ok(d.types().includes('speech_start'));
   assert.ok(d.detector.noiseFloor <= 0.03);
 });
+
+test('the last level and threshold are exposed for the on-screen meter', () => {
+  const d = driver();
+  d.feed(600, 0.003); d.feed(100, 0.2);
+  assert.ok(Math.abs(d.detector.lastLevel - 0.2) < 1e-6);
+  assert.ok(d.detector.lastThreshold >= 0.012 && d.detector.lastThreshold < 0.2);
+  d.state.playing = true; d.feed(20, 0.2);
+  assert.ok(d.detector.lastThreshold >= 0.012 * 1.8 - 1e-9);   // boosted while the agent talks
+});

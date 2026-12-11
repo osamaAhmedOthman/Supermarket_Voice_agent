@@ -63,6 +63,13 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   flex: none; background: var(--bg); border-top: 1px solid var(--line);
   padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
 }
+#meter {
+  display: none; position: relative; height: 6px; margin-bottom: 8px; border-radius: 3px; background: var(--card); overflow: hidden;
+}
+body[data-live]:not([data-live="off"]) #meter { display: block; }
+#meter-fill { height: 100%; width: 0; background: var(--muted); transition: width 60ms linear; }
+#meter-fill.hot { background: var(--accent); }
+#meter-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); opacity: 0.6; left: 0; }
 #status { color: var(--muted); min-height: 1.5em; font-size: 0.9rem; margin-bottom: 8px; }
 #status.error { color: var(--danger); }
 .dock-row { display: flex; gap: 12px; align-items: center; }

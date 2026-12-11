@@ -28,6 +28,8 @@
     constructor(options = {}) {
       this.cfg = Object.assign({}, DEFAULTS, options);
       this.noiseFloor = 0.004;
+      this.lastLevel = 0;       // for the on-screen microphone meter
+      this.lastThreshold = 0;
       this.calibratedMs = 0;
       this._resetUtterance();
       this.preRoll = [];
@@ -55,6 +57,8 @@
       const cfg = this.cfg;
       const level = rms(frame);
       const events = [];
+      this.lastLevel = level;
+      this.lastThreshold = this.threshold(playing);
 
       if (this.calibratedMs < cfg.calibrationMs) {
         // A fan or street noise must not be mistaken for speech just because it is louder than a quiet room.
