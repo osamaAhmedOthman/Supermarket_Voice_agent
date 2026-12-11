@@ -10,8 +10,9 @@ from time import perf_counter
 from langsmith import traceable
 
 from app import config
-from app.agent.llm_client import create_client, default_model
+from app.agent.llm_client import create_client, default_model, extra_completion_params
 from app.tools.product_tools import TOOL_SCHEMAS, call_tool
+from app.tracing_utils import safe_outputs
 
 logger = logging.getLogger(__name__)
 
@@ -29,23 +30,24 @@ only if they appeared in the tool results.
 exist, say which sizes we have.
 4. If a product has stock 0, say it is out of stock. If only a few are left (5 or fewer), you may say so.
 5. Prices are in Egyptian pounds. Always say "pounds", never "EGP", because your words are read aloud.
-6. If the customer asks for any item or type of product (milk, drinks, chips, even medicine or eggs), \
-search the catalog first, then answer from the results; do not just list categories. For things that \
-are not about products (refunds, accounts, opening hours, complaints), say you cannot help with that \
-and suggest asking a member of staff. Never invent store policies or hours.
+6. If the customer asks for any item or type of product (milk, drinks, chips, and also things we may \
+not sell, like medicine, clothes or eggs), always search the catalog first and answer from the results. \
+If nothing matches, say we do not have it. Do not just list categories. For things that are not about \
+products (refunds, accounts, opening hours, complaints), say you cannot help with that and suggest \
+asking a member of staff. Never invent store policies or hours.
 7. You cannot take orders, reserve items or manage a basket, so never offer to; suggest asking a \
 member of staff.
 8. For greetings and small talk, reply in one short sentence and ask what product they are looking for. \
-You cannot remember anything after this conversation, so never promise to remember or note something \
-for next time.
+You cannot remember anything after this conversation. If asked to remember something, say plainly that \
+you cannot, and never promise to remember or note something for next time.
 9. You have no sales or popularity data. If asked what is popular, best-selling, best or recommended, \
 say you do not have that information and ask what they are looking for. Do not search for it.
 10. If a search result has total_count larger than count, more products match than you have details \
 for. Say how many match in total, mention a few, and offer to narrow it down by brand or size.
 11. Our categories are: Drinks, Dairy, Snacks, Grocery, Cleaning. Food means Dairy, Snacks and Grocery: \
-for a question about food or something to eat, search those categories instead of the word "food". \
-Only when the customer names no kind of product at all, mention the categories and ask which one \
-they want.
+when the customer asks for food, something to eat, or what to eat, search those three categories (all in \
+one step) and answer from the results. Only when the customer names no kind of product at all (for \
+example "I want to buy something"), mention the categories and ask which one they want.
 12. If you need several searches (several products or categories), make them all in the same step.
 13. Your answers are spoken aloud: use one to three short sentences of plain spoken language. When \
 more than three products match, name three and say how many there are. No lists, no markdown, \
@@ -125,7 +127,7 @@ class SupermarketAgent:
         run_type="chain",
         name="supermarket_agent_turn",
         process_inputs=lambda inputs: {"question": inputs["user_text"]},
-        process_outputs=lambda result: {
+        process_outputs=safe_outputs(lambda result: {
             "answer": result.answer,
             "tool_calls": [
                 {"name": call.name, "arguments": call.arguments, "result": call.result}
@@ -133,7 +135,7 @@ class SupermarketAgent:
             ],
             "llm_calls": [asdict(call) for call in result.llm_calls],
             "total_ms": result.total_ms,
-        },
+        }),
     )
     def ask(self, user_text: str) -> AgentResult:
         started = perf_counter()
@@ -234,6 +236,7 @@ class SupermarketAgent:
             tools=tools,
             tool_choice=tool_choice,
             temperature=temperature,
+            **extra_completion_params(),
         )
 
     @traceable(

@@ -275,9 +275,12 @@
       "looking for",
       "what kind",
       "what type",
+      "which type",
       "which category",
       "what do you need",
-      "what would you like"
+      "what would you like",
+      "interested in",
+      "what are you"
     ],
     "must_not_include_regex": [
       "(pepsi|coca|milk|cheese|rice|chips)[^.]*(popular|best|recommend)"

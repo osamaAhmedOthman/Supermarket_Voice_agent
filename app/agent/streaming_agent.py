@@ -20,9 +20,10 @@ from langsmith import traceable
 
 from app import config
 from app.agent.groq_agent import FALLBACK_ANSWER, SYSTEM_PROMPT, ToolCallRecord
-from app.agent.llm_client import create_client, default_model
+from app.agent.llm_client import create_client, default_model, extra_completion_params
 from app.speech.sentences import SentenceSplitter
 from app.tools.product_tools import TOOL_SCHEMAS, call_tool
+from app.tracing_utils import safe_outputs
 
 logger = logging.getLogger(__name__)
 
@@ -134,8 +135,8 @@ class StreamingAgent:
         run_type="llm",
         name="llm_stream",
         process_inputs=lambda inputs: {"model": inputs["model"], "messages": inputs["messages"]},
-        process_outputs=lambda r: {"text": r["text"], "tool_calls": r["tool_calls"], "ttft_ms": r["ttft_ms"],
-                                   "latency_ms": r["latency_ms"], "streamed": r["streamed"]},
+        process_outputs=safe_outputs(lambda r: {"text": r["text"], "tool_calls": r["tool_calls"], "ttft_ms": r["ttft_ms"],
+                                                "latency_ms": r["latency_ms"], "streamed": r["streamed"]}),
     )
     def _llm_round(self, model: str, messages: list[dict], cancel: threading.Event, feed: Callable[[str], None]) -> dict:
         started = perf_counter()
@@ -164,7 +165,8 @@ class StreamingAgent:
 
         if not streamed:
             response = self.client.chat.completions.create(
-                model=model, messages=messages, tools=TOOL_SCHEMAS, tool_choice="auto", temperature=0
+                model=model, messages=messages, tools=TOOL_SCHEMAS, tool_choice="auto", temperature=0,
+                **extra_completion_params(),
             )
             message = response.choices[0].message
             for index, call in enumerate(message.tool_calls or []):
@@ -184,7 +186,8 @@ class StreamingAgent:
 
     def _consume_stream(self, model, messages, cancel, on_text, tool_slots) -> None:
         stream = self.client.chat.completions.create(
-            model=model, messages=messages, tools=TOOL_SCHEMAS, tool_choice="auto", temperature=0, stream=True
+            model=model, messages=messages, tools=TOOL_SCHEMAS, tool_choice="auto", temperature=0, stream=True,
+            **extra_completion_params(),
         )
         try:
             for chunk in stream:
@@ -216,8 +219,8 @@ class StreamingAgent:
         run_type="tool",
         name="product_tool",
         process_inputs=lambda inputs: {"tool_name": inputs["name"], "arguments": inputs["raw_arguments"]},
-        process_outputs=lambda record: {"name": record.name, "arguments": record.arguments,
-                                        "result": record.result, "latency_ms": record.latency_ms},
+        process_outputs=safe_outputs(lambda record: {"name": record.name, "arguments": record.arguments,
+                                                     "result": record.result, "latency_ms": record.latency_ms}),
     )
     def _run_tool(self, name: str, raw_arguments: str) -> ToolCallRecord:
         try:

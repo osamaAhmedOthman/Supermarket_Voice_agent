@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from time import perf_counter
 
+from app.agent.llm_client import extra_completion_params
+
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +134,7 @@ class LLMTurnClassifier:
                 temperature=0,
                 max_tokens=64,  # reasoning models spend part of this before the one-word answer
                 timeout=self.timeout_s,
+                **extra_completion_params(),
             )
             answer = (response.choices[0].message.content or "").strip().upper()
         except Exception:

@@ -21,7 +21,7 @@ def test_prices_are_spoken_as_pounds_not_egp():
 
 
 def test_item_requests_are_searched_before_answering():
-    assert "search the catalog first" in PROMPT and "do not just list categories" in PROMPT
+    assert "search the catalog first" in PROMPT and "Do not just list categories" in PROMPT
 
 
 def test_food_questions_search_the_food_categories():
@@ -34,6 +34,18 @@ def test_several_searches_go_out_together():
 
 def test_long_lists_are_kept_short_for_speech():
     assert "name three and say how many there are" in PROMPT
+
+
+def test_products_we_may_not_sell_are_still_searched():
+    assert "medicine, clothes or eggs" in PROMPT and "If nothing matches, say we do not have it" in PROMPT
+
+
+def test_asked_to_remember_it_says_it_cannot():
+    assert "say plainly that you cannot" in PROMPT
+
+
+def test_food_questions_search_three_categories_at_once():
+    assert "search those three categories (all in one step)" in PROMPT
 
 
 def test_orders_and_baskets_are_a_separate_rule():

@@ -7,6 +7,8 @@ same response shape, so the agent does not care which one it gets:
 """
 from __future__ import annotations
 
+import os
+
 from groq import Groq
 
 from app import config
@@ -38,3 +40,15 @@ def create_client(max_retries: int | None = None):
         return Groq(api_key=config.GROQ_API_KEY, max_retries=retries)
 
     raise ValueError(f"Unknown LLM_PROVIDER '{config.LLM_PROVIDER}'. Use 'groq' or 'ollama'.")
+
+
+def extra_completion_params() -> dict:
+    """Optional per-request settings from .env.
+
+    LLM_REASONING_EFFORT=low makes Groq's gpt-oss models think less before answering, which is the
+    quickest way to a faster first word. Only sent to Groq, and only when set.
+    """
+    effort = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
+    if config.LLM_PROVIDER == "groq" and effort in {"low", "medium", "high"}:
+        return {"reasoning_effort": effort}
+    return {}

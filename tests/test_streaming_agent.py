@@ -229,3 +229,17 @@ def test_invalid_tool_arguments_do_not_crash_the_turn(db):
     agent, _ = make([[broken], text_chunks("Sorry, could you repeat that?")], db)
     outcome, spoken = run(agent)
     assert "error" in outcome.tool_calls[0].result and spoken == ["Sorry, could you repeat that?"]
+
+
+def test_reasoning_effort_reaches_both_the_streaming_and_the_fallback_request(db, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "LLM_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    agent, client = make([text_chunks("Hello there, how can I help?")], db)
+    run(agent)
+    assert client.requests[0]["reasoning_effort"] == "low" and client.requests[0]["stream"] is True
+
+    agent, client = make([text_chunks("Hello there, how can I help?")], db, fail_streaming=True)
+    run(agent)
+    assert [r.get("reasoning_effort") for r in client.requests] == ["low", "low"]
