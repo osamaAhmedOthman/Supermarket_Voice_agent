@@ -391,3 +391,44 @@ def test_a_barge_in_and_a_new_utterance_arriving_together_commit_the_turn_once()
     h = run(scenario())
     assert [m["content"] for m in h.agent.history] == ["Do you have milk?", "We have milk \u2026", "No thanks.", "Okay."]
     assert len([m for m in h.of("turn_done") if m["interrupted"]]) == 1
+
+
+def test_utterances_can_be_saved_for_debugging_the_microphone(tmp_path):
+    async def scenario():
+        h = Harness(FakeSTT("Do you have Pepsi?", ""), ScriptedAgent(["Yes, we have Pepsi."]), audio_dump_dir=tmp_path / "dump")
+        await h.utterance()
+        await h.finish_turn()
+        await h.utterance()
+        return h
+
+    h = run(scenario())
+    files = sorted((tmp_path / "dump").glob("*.wav"))
+    assert [f.read_bytes() for f in files] == [b"wav", b"wav"]
+    rows = [json.loads(line) for line in (tmp_path / "dump" / "transcripts.jsonl").read_text().splitlines()]
+    assert [r["text"] for r in rows] == ["Do you have Pepsi?", ""] and rows[0]["file"] == files[0].name
+    assert files[0].name.startswith(h.session.conversation_id)
+
+
+def test_nothing_is_saved_unless_asked(tmp_path):
+    async def scenario():
+        h = Harness(FakeSTT("Hi."), ScriptedAgent(["Hello there, how can I help?"]))
+        await h.utterance()
+        await h.finish_turn()
+
+    run(scenario())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_every_turn_leaves_a_timing_line_in_the_terminal(caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="conversation")
+
+    async def scenario():
+        h = Harness(FakeSTT("Hi."), ScriptedAgent(["Hello there, how can I help?"]))
+        await h.utterance()
+        await h.finish_turn()
+
+    run(scenario())
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("turn 1"))
+    assert "stt=" in line and "first_audio=" in line and "'Hi.'" in line and "INTERRUPTED" not in line

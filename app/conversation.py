@@ -27,6 +27,7 @@ from langsmith import traceable
 
 from app.agent.streaming_agent import StreamedTurn, TurnCancelled
 from app.speech.text import clean_for_speech
+from app.tracing_utils import safe_outputs
 from app.voice_service import TROUBLE_REPLY
 
 logger = logging.getLogger("conversation")
@@ -70,7 +71,7 @@ def heard_text(sentences: list[str], played: list[dict] | None, turn_cut: bool) 
 @traceable(
     run_type="tool", name="speech_to_text",
     process_inputs=lambda i: {"audio_bytes": len(i["audio"]), "filename": i["filename"]},
-    process_outputs=lambda t: {"text": t.text, "latency_ms": round(t.latency_ms)},
+    process_outputs=safe_outputs(lambda t: {"text": t.text, "latency_ms": round(t.latency_ms)}),
 )
 def traced_transcribe(stt, audio: bytes, filename: str):
     return stt.transcribe(audio, filename)
@@ -79,7 +80,7 @@ def traced_transcribe(stt, audio: bytes, filename: str):
 @traceable(
     run_type="tool", name="text_to_speech",
     process_inputs=lambda i: {"text": i["text"]},
-    process_outputs=lambda s: {"audio_seconds": round(s.audio_seconds, 2), "latency_ms": round(s.latency_ms)},
+    process_outputs=safe_outputs(lambda s: {"audio_seconds": round(s.audio_seconds, 2), "latency_ms": round(s.latency_ms)}),
 )
 def traced_synthesize(tts, text: str):
     return tts.synthesize(text)
@@ -88,15 +89,15 @@ def traced_synthesize(tts, text: str):
 @traceable(
     run_type="chain", name="turn_detection",
     process_inputs=lambda i: {"text": i["text"]},
-    process_outputs=lambda d: {"complete": d.complete, "reason": d.reason, "source": d.source,
-                               "latency_ms": round(d.latency_ms, 1)},
+    process_outputs=safe_outputs(lambda d: {"complete": d.complete, "reason": d.reason, "source": d.source,
+                                            "latency_ms": round(d.latency_ms, 1)}),
 )
 def traced_assess(detector, text: str):
     return detector.assess(text)
 
 
 @traceable(run_type="chain", name="barge_in", process_inputs=lambda i: {k: i[k] for k in ("turn_id", "reason", "played")},
-           process_outputs=lambda o: o)
+           process_outputs=safe_outputs(lambda o: o))
 def record_barge_in(turn_id: int, reason: str, played, spoken_text: str, sentences_produced: int) -> dict:
     return {"spoken_text": spoken_text, "sentences_produced": sentences_produced}
 
@@ -104,8 +105,8 @@ def record_barge_in(turn_id: int, reason: str, played, spoken_text: str, sentenc
 @traceable(
     run_type="chain", name="conversation_turn",
     process_inputs=lambda i: {"user_text": i["turn"].user_text, "turn_id": i["turn"].id},
-    process_outputs=lambda o: {"sentences": o.sentences, "cancelled": o.cancelled,
-                               "tools": [c.name for c in o.tool_calls], "total_ms": round(o.total_ms)},
+    process_outputs=safe_outputs(lambda o: {"sentences": o.sentences, "cancelled": o.cancelled,
+                                            "tools": [c.name for c in o.tool_calls], "total_ms": round(o.total_ms)}),
 )
 def run_turn_traced(session: "ConversationSession", turn: "Turn", loop: asyncio.AbstractEventLoop) -> StreamedTurn:
     """Runs in a worker thread: the agent writes, every sentence is spoken and sent right away."""
@@ -194,6 +195,7 @@ class ConversationSession:
         hold_seconds: float = 2.0,
         max_holds: int = 2,
         log_path: str | Path | None = None,
+        audio_dump_dir: str | Path | None = None,
     ):
         self.send = send
         self.stt = stt
@@ -204,6 +206,7 @@ class ConversationSession:
         self.hold_seconds = hold_seconds
         self.max_holds = max_holds
         self.log = JsonlLog(log_path)
+        self.audio_dump_dir = Path(audio_dump_dir) if audio_dump_dir else None
 
         self.turn: Turn | None = None
         self._turn_counter = 0
@@ -253,6 +256,7 @@ class ConversationSession:
                 await self.send({"type": "error", "stage": "stt_failed", "message": str(exc)})
                 return
             stt_ms = (perf_counter() - received) * 1000
+            self._dump_utterance(audio, utterance_id, transcript.text)
 
             if not transcript.text:
                 await self.send({"type": "no_speech", "utterance": utterance_id})
@@ -276,6 +280,19 @@ class ConversationSession:
 
             self.pending_text, self.holds = "", 0
             self._start_turn(combined, received, stt_ms, detect_ms)
+
+    def _dump_utterance(self, audio: bytes, utterance_id: int, text: str) -> None:
+        """Debug aid (AUDIO_DUMP_DIR): keep exactly what the microphone sent, next to what was understood."""
+        if self.audio_dump_dir is None:
+            return
+        name = f"{self.conversation_id}-{utterance_id:03d}.wav"
+        try:
+            self.audio_dump_dir.mkdir(parents=True, exist_ok=True)
+            (self.audio_dump_dir / name).write_bytes(audio)
+            with (self.audio_dump_dir / "transcripts.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"file": name, "text": text, "bytes": len(audio)}, ensure_ascii=False) + "\n")
+        except OSError:
+            logger.warning("Could not save the utterance", exc_info=True)
 
     # ------------------------------------------------------------------ waiting for the rest of a sentence
     def _start_hold(self) -> None:
@@ -369,6 +386,12 @@ class ConversationSession:
             "total_ms": round((perf_counter() - turn.received_at) * 1000),
         }
         tools = [c.name for c in outcome.tool_calls] if outcome else []
+        logger.info(
+            "turn %s | stt=%sms detect=%sms llm=%s tools=%s tts=%s first_audio=%sms total=%sms%s | %r -> %r",
+            turn.id, timings["stt_ms"], timings["detect_ms"], timings["llm_ms"], timings["tool_ms"], timings["tts_ms"],
+            timings["first_audio_ms"], timings["total_ms"], " INTERRUPTED" if interrupted else "",
+            turn.user_text, spoken_text,
+        )
         await self.send({"type": "turn_done", "turn": turn.id, "interrupted": interrupted, "spoken_text": spoken_text,
                          "error": turn.error, "timings": timings, "tools": tools})
         self.log.write({"type": "turn", "conversation_id": self.conversation_id, "turn_id": turn.id,

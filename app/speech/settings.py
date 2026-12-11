@@ -24,6 +24,10 @@ TURN_DETECTOR = os.getenv("TURN_DETECTOR", "hybrid").strip().lower()
 TURN_MODEL = os.getenv("TURN_MODEL", "").strip()          # empty = use the main chat model
 HOLD_SECONDS = float(os.getenv("HOLD_SECONDS", "2.0"))    # how long to wait for the rest of an unfinished sentence
 MAX_HOLDS = int(os.getenv("MAX_HOLDS", "2"))              # how many times in a row we will wait
-VAD_SILENCE_MS = int(os.getenv("VAD_SILENCE_MS", "500"))  # silence that ends a spoken chunk (browser side)
+VAD_SILENCE_MS = int(os.getenv("VAD_SILENCE_MS", "400"))  # silence that ends a spoken chunk (browser side)
 BARGE_IN_MS = int(os.getenv("BARGE_IN_MS", "250"))        # speech needed to interrupt the agent (browser side)
 STREAMING_LLM = os.getenv("STREAMING_LLM", "true").strip().lower() not in {"0", "false", "no"}
+
+# Debug aid: folder where every chunk of speech the server receives is saved as a WAV file next to what was
+# understood (transcripts.jsonl). Empty = off. Listen to these when the assistant mishears you.
+AUDIO_DUMP_DIR = os.getenv("AUDIO_DUMP_DIR", "").strip()

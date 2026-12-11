@@ -62,6 +62,7 @@ def build_session_factory(service: VoiceService):
         return ConversationSession(
             send, service.stt, service.tts, agent, make_detector(),
             hold_seconds=settings.HOLD_SECONDS, max_holds=settings.MAX_HOLDS, log_path=settings.VOICE_LOG_PATH,
+            audio_dump_dir=settings.AUDIO_DUMP_DIR or None,
         )
 
     return factory
