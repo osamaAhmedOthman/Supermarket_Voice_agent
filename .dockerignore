@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+data/*.db
+!data/supermarket.db
+data/voices/
+evaluation/results/

@@ -85,7 +85,9 @@ in `OLLAMA_MODEL` available locally.
 
 ## Prepare the product database and voice
 
-Create the SQLite database from the seed catalog:
+The repository includes `data/supermarket.db`, prebuilt from the product
+catalog in `data/products.json`. A fresh clone can use it without creating the
+database manually. To regenerate it from the seed catalog:
 
 ```powershell
 uv run python -m scripts.init_db
@@ -101,6 +103,32 @@ uv run python -m scripts.download_voice
 ```
 
 The downloaded model is kept under `data/voices/` and ignored by Git.
+
+## Run with Docker Compose
+
+Create `.env` from the example and set `GROQ_API_KEY` (required for Whisper):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Build and start the app:
+
+```powershell
+docker compose up --build -d
+docker compose logs -f
+```
+
+Open [http://localhost:8000](http://localhost:8000). On first startup, the
+container copies the bundled product database into the persistent volume and
+downloads the configured Piper voice. Both are reused on subsequent starts.
+Stop the app with `docker compose down`; this keeps the volume and its data.
+The host `.env` file is passed to the container at runtime and excluded from
+the Docker build context.
+
+If using Ollama on the host instead of Groq for the LLM, set
+`LLM_PROVIDER=ollama` and `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`
+in `.env`. Groq is still required for speech recognition.
 
 ## Run the voice app
 
@@ -221,8 +249,9 @@ Node.js is unavailable.
 GitHub Actions runs the test suite on pushes to any branch and on pull requests
 targeting `main`. The `CI` workflow installs the locked dependencies, sets up
 Python 3.10 and Node.js 20, and runs `uv run pytest`, including the JavaScript
-tests. Even a documentation-only push runs the same checks. To block merging
-when checks fail, configure the `CI` test check as
+tests. It also validates the Compose configuration and builds the Docker
+image. Even a documentation-only push runs the same checks. To block merging
+when checks fail, configure the `CI` checks as
 required in the repository's branch protection or ruleset for `main`. GitHub
 also prevents merging a pull request with unresolved merge conflicts; this
 workflow checks the code but does not resolve conflicts or deploy the app.

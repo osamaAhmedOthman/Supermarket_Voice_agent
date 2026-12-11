@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from scripts.init_db import build_database
 from app.tools.product_tools import search_products
 
 PRODUCTS_PATH = Path(__file__).resolve().parents[1] / "data" / "products.json"
+DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "supermarket.db"
 
 
 @pytest.fixture(scope="module")
@@ -35,6 +37,19 @@ def test_dataset_covers_catalog_and_edge_cases(products):
     assert by_key["alias:zabadi"]["reference_outputs"]["matches"][0]["name"] == "Plain Yogurt"
     assert by_key["alias:washing up liquid"]["reference_outputs"]["matches"][0]["name"] == "Dish Soap Lemon"
     assert len(by_key["duplicate-name:full-cream-milk"]["reference_outputs"]["matches"]) == 2
+
+
+def test_bundled_database_matches_the_seed_catalog(products):
+    columns = ("name", "brand", "category", "size", "price", "stock", "description", "aliases")
+    conn = sqlite3.connect(f"{DATABASE_PATH.as_uri()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            f"SELECT {', '.join(columns)} FROM products ORDER BY product_id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [tuple(product[column] for column in columns) for product in products]
 
 
 @pytest.mark.parametrize("example_type", ["product", "alias", "duplicate_name"])
