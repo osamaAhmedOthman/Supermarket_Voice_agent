@@ -196,8 +196,10 @@ Available routes:
 | `POST` | `/api/client-timing` | Record push-to-talk browser-perceived response latency |
 | `WS` | `/ws/conversation` | Hands-free live conversation, streamed audio, interruption, reset, and client metrics |
 
-The push-to-talk voice endpoint accepts an audio file up to 10 MiB. The database
-must be initialized and the Piper voice downloaded before starting the server.
+The push-to-talk voice endpoint accepts an audio file up to 10 MiB. The bundled
+database is ready to use after cloning. For local runs, download the Piper voice
+before starting the server; Docker Compose downloads it automatically on first
+startup.
 
 ## Run the text chat
 
@@ -229,7 +231,7 @@ Node.js is unavailable.
 | [`tests/test_conversation.py`](tests/test_conversation.py) | Live-session turn handling, unfinished speech, interruptions, history, audio dumps, and timing logs. |
 | [`tests/test_js_modules.py`](tests/test_js_modules.py) | Runs the browser JavaScript unit-test files when Node.js is installed. |
 | [`tests/test_llm_client_params.py`](tests/test_llm_client_params.py) | Validates the optional reasoning-effort setting and ensures it is only sent to Groq. |
-| [`tests/test_product_dataset.py`](tests/test_product_dataset.py) | Checks evaluation examples against the product catalog and search behavior. |
+| [`tests/test_product_dataset.py`](tests/test_product_dataset.py) | Checks evaluation examples and searches, and verifies the bundled database matches the seed catalog. |
 | [`tests/test_product_tools.py`](tests/test_product_tools.py) | Product query normalization, search filters, product lookup, and tool dispatch/error handling. |
 | [`tests/test_search_truncation.py`](tests/test_search_truncation.py) | Verifies result limits preserve the true match count and report truncated results. |
 | [`tests/test_sentences.py`](tests/test_sentences.py) | Sentence splitting across streamed chunks, including short, long, and punctuation edge cases. |
@@ -322,12 +324,21 @@ app/
   main.py      FastAPI routes and application startup
   voice_service.py
 data/
+  supermarket.db  Bundled SQLite product catalog
   products.json  Seed product catalog
 scripts/
   chat_cli.py
   download_voice.py
   init_db.py
   voice_latency_report.py
+docker/
+  entrypoint.sh  Container initialization and app startup
+.github/
+  workflows/ci.yml  Test and container-build checks
+Dockerfile
+compose.yaml
+.dockerignore
+.gitattributes
 evaluation/
   run_eval.py
   run_turn_eval.py
