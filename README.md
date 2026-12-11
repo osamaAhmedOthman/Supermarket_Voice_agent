@@ -23,13 +23,15 @@ interrupted while speaking.
 - Product search and details backed by SQLite, with fuzzy matching, aliases,
   product-size matching, stock, and category/brand filters.
 - Browser UI for live conversation, push-to-talk, playback, timings, and product
-  browsing.
+  browsing, with a live microphone-level meter and raw-capture option for
+  troubleshooting.
 - Conversation reset, health endpoint, upload validation, and stage-by-stage
   voice latency measurements.
 - Live model evaluation and an uploader for a 28-example LangSmith
   `product-catalog-eval` dataset.
 - Optional LangSmith tracing for agent turns, model calls, tools, and evaluation
-  case IDs.
+  case IDs. Groq reasoning effort can be configured to trade reasoning depth
+  for response speed.
 
 ## Requirements
 
@@ -72,9 +74,11 @@ in `OLLAMA_MODEL` available locally.
 | `TURN_MODEL` | (main chat model) | Optional model for ambiguous end-of-turn decisions |
 | `HOLD_SECONDS` | `2.0` | How long to wait for more speech after an unfinished phrase |
 | `MAX_HOLDS` | `2` | Maximum consecutive waits for the rest of an utterance |
-| `VAD_SILENCE_MS` | `500` | Browser silence duration that ends a speech chunk |
+| `VAD_SILENCE_MS` | `400` | Browser silence duration that ends a speech chunk |
 | `BARGE_IN_MS` | `250` | Speech duration while the assistant talks that triggers interruption |
 | `STREAMING_LLM` | `true` | Stream LLM output in live mode; `false` uses a regular completion |
+| `LLM_REASONING_EFFORT` | (unset) | Optional Groq reasoning effort: `low`, `medium`, or `high`; ignored by Ollama |
+| `AUDIO_DUMP_DIR` | (unset) | Optional directory for saving received utterance audio and transcript metadata |
 | `LANGSMITH_TRACING` | `false` | Set to `true` to enable LangSmith traces |
 | `LANGSMITH_API_KEY` | (unset) | LangSmith API key |
 | `LANGSMITH_PROJECT` | `supermarket-voice-agent` | LangSmith project name |
@@ -115,6 +119,15 @@ press Stop to submit it and wait for the full response.
 Hands-free mode requires browser support for WebSockets, microphone capture,
 and AudioWorklet. Use a recent Chrome, Edge, or Firefox, and open the app on
 `localhost` or over HTTPS so the browser permits microphone access.
+
+The microphone meter appears while live conversation is running; its marker
+shows the current speech threshold. To compare microphone processing, open the
+app with `?mic=raw` (for example, `http://localhost:8000/?mic=raw`). This asks
+the browser to disable echo cancellation, noise suppression, and automatic gain
+control. For server-side speech debugging, set `AUDIO_DUMP_DIR` to a directory
+path; each transcribed utterance is saved there as a WAV file alongside a
+`transcripts.jsonl` file. These files contain customer audio and transcripts,
+so keep them private and remove them when they are no longer needed.
 
 ## Voice interaction architecture
 
@@ -173,6 +186,46 @@ Run the local automated tests:
 ```powershell
 uv run pytest
 ```
+
+### Test file guide
+
+The Python tests run with `uv run pytest`. The JavaScript unit tests run when
+Node.js 18 or newer is installed; `tests/test_js_modules.py` skips them when
+Node.js is unavailable.
+
+| Test file | What it covers |
+| --- | --- |
+| [`tests/test_agent_empty_retry.py`](tests/test_agent_empty_retry.py) | Retries empty model answers and returns a spoken fallback rather than silence. |
+| [`tests/test_agent_loop.py`](tests/test_agent_loop.py) | Non-streaming agent tool cycles, conversation history, rollback, and tool-call failures. |
+| [`tests/test_agent_prompt.py`](tests/test_agent_prompt.py) | Required product-answer rules and voice-friendly prompt constraints. |
+| [`tests/test_conversation.py`](tests/test_conversation.py) | Live-session turn handling, unfinished speech, interruptions, history, audio dumps, and timing logs. |
+| [`tests/test_js_modules.py`](tests/test_js_modules.py) | Runs the browser JavaScript unit-test files when Node.js is installed. |
+| [`tests/test_llm_client_params.py`](tests/test_llm_client_params.py) | Validates the optional reasoning-effort setting and ensures it is only sent to Groq. |
+| [`tests/test_product_dataset.py`](tests/test_product_dataset.py) | Checks evaluation examples against the product catalog and search behavior. |
+| [`tests/test_product_tools.py`](tests/test_product_tools.py) | Product query normalization, search filters, product lookup, and tool dispatch/error handling. |
+| [`tests/test_search_truncation.py`](tests/test_search_truncation.py) | Verifies result limits preserve the true match count and report truncated results. |
+| [`tests/test_sentences.py`](tests/test_sentences.py) | Sentence splitting across streamed chunks, including short, long, and punctuation edge cases. |
+| [`tests/test_speech_text.py`](tests/test_speech_text.py) | Cleans text for speech, including units, currency, punctuation, and markup. |
+| [`tests/test_static_files.py`](tests/test_static_files.py) | Checks browser assets, local references, served content types, and HTML element IDs. |
+| [`tests/test_streaming_agent.py`](tests/test_streaming_agent.py) | Streaming responses, tool calls, cancellation, fallback behavior, history, and reasoning settings. |
+| [`tests/test_tracing_utils.py`](tests/test_tracing_utils.py) | Ensures tracing output hooks handle normal results and failed-call `None` results. |
+| [`tests/test_turn_detector.py`](tests/test_turn_detector.py) | Rule-based and LLM turn detection, fallback decisions, and labeled-case evaluation. |
+| [`tests/test_voice_service.py`](tests/test_voice_service.py) | Push-to-talk STT/agent/TTS flow, error handling, logging, and HTTP endpoints. |
+| [`tests/test_ws_endpoint.py`](tests/test_ws_endpoint.py) | WebSocket setup, messages, interruptions, and session cleanup. |
+| [`tests/js/audio.test.js`](tests/js/audio.test.js) | Browser audio resampling, framing, WAV encoding, and base64 conversion. |
+| [`tests/js/player.test.js`](tests/js/player.test.js) | Audio playback ordering, heard-audio tracking, interruption, and queue cleanup. |
+| [`tests/js/vad.test.js`](tests/js/vad.test.js) | Browser speech detection, pause splitting, barge-in, noise adaptation, and mic-meter values. |
+
+### Continuous integration
+
+GitHub Actions runs the test suite on pushes to any branch and on pull requests
+targeting `main`. The `CI` workflow installs the locked dependencies, sets up
+Python 3.10 and Node.js 20, and runs `uv run pytest`, including the JavaScript
+tests. Even a documentation-only push runs the same checks. To block merging
+when checks fail, configure the `CI` test check as
+required in the repository's branch protection or ruleset for `main`. GitHub
+also prevents merging a pull request with unresolved merge conflicts; this
+workflow checks the code but does not resolve conflicts or deploy the app.
 
 Run the 27-case live product-agent evaluation (requires the configured LLM
 provider to be available):
