@@ -238,7 +238,9 @@ def run(only: str | None, delay: float, tpm: int) -> None:
     voice_ok_count = sum(r["voice_ok"] for r in rows)
     print(f"\nPassed {passed}/{len(rows)} | tool selection ok {tools_ok}/{len(rows)} | voice style ok {voice_ok_count}/{len(rows)}")
     if totals:
-        fmt = lambda v: f"{v:.0f} ms"
+        def fmt(v):
+            return f"{v:.0f} ms"
+
         print(f"LLM call latency   P50 {fmt(percentile(llm_latencies, 50))} | P90 {fmt(percentile(llm_latencies, 90))}")
         print(f"Question latency   P50 {fmt(percentile(totals, 50))} | P90 {fmt(percentile(totals, 90))}")
 

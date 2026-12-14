@@ -1,7 +1,6 @@
 import asyncio
 import base64
 import json
-import threading
 import time
 
 import pytest

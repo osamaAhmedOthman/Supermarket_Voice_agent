@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,11 +39,33 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      - name: Run lint
+        run: uv run ruff check .
+
       - name: Run tests
-        run: uv run pytest
+        run: uv run python -m pytest
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
 
   container:
     name: Build container
+    needs: [test, secret-scan]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

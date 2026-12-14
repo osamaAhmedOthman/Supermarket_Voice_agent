@@ -7,7 +7,6 @@ from types import SimpleNamespace as NS
 import pytest
 
 from app.speech.stt import GroqWhisperSTT, Transcript, build_vocabulary_prompt
-from app.speech.text import clean_for_speech
 from app.speech.tts import PiperTTS, SpeechResult
 from app.voice_service import NO_SPEECH_REPLY, TROUBLE_REPLY, VoiceError, VoiceService
 from scripts.init_db import build_database
