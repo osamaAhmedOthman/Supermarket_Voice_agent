@@ -211,17 +211,18 @@ Type `reset` to clear the conversation or `quit` to exit.
 
 ## Evaluation and observability
 
-Run the local automated tests:
+Run linting and the local automated tests:
 
 ```powershell
-uv run pytest
+uv run ruff check .
+uv run python -m pytest
 ```
 
 ### Test file guide
 
-The Python tests run with `uv run pytest`. The JavaScript unit tests run when
-Node.js 18 or newer is installed; `tests/test_js_modules.py` skips them when
-Node.js is unavailable.
+The Python tests run with `uv run python -m pytest`. The JavaScript unit tests
+run when Node.js 18 or newer is installed; `tests/test_js_modules.py` skips
+them when Node.js is unavailable.
 
 | Test file | What it covers |
 | --- | --- |
@@ -248,15 +249,18 @@ Node.js is unavailable.
 
 ### Continuous integration
 
-GitHub Actions runs the test suite on pushes to any branch and on pull requests
-targeting `main`. The `CI` workflow installs the locked dependencies, sets up
-Python 3.10 and Node.js 20, and runs `uv run pytest`, including the JavaScript
-tests. It also validates the Compose configuration and builds the Docker
-image. Even a documentation-only push runs the same checks. To block merging
-when checks fail, configure the `CI` checks as
-required in the repository's branch protection or ruleset for `main`. GitHub
-also prevents merging a pull request with unresolved merge conflicts; this
-workflow checks the code but does not resolve conflicts or deploy the app.
+GitHub Actions runs on pushes to `main`, pull requests targeting `main`, and
+manual dispatches. The `CI` workflow installs the locked dependencies, sets up
+Python 3.10 and Node.js 20, runs Ruff (`uv run ruff check .`), and runs the test
+suite (`uv run python -m pytest`), including the JavaScript tests. A separate
+Gitleaks job scans the full Git history for secrets. The container job validates
+the Compose configuration and builds the Docker image only after both tests and
+secret scanning pass. Documentation-only changes to `main` or a pull request
+targeting `main` also run these checks. To block merging when checks fail,
+configure the `CI` checks as required in the repository's branch protection or
+ruleset for `main`. GitHub also prevents merging a pull request with unresolved
+merge conflicts; this workflow checks the code but does not resolve conflicts
+or deploy the app.
 
 Run the 27-case live product-agent evaluation (requires the configured LLM
 provider to be available):
@@ -350,5 +354,5 @@ tests/
   js/             Node.js unit tests for browser audio, VAD, and playback
 ```
 
-The JavaScript unit tests run as part of `uv run pytest` when Node.js 18 or
-newer is installed; they are skipped when Node.js is unavailable.
+The JavaScript unit tests run as part of `uv run python -m pytest` when Node.js
+18 or newer is installed; they are skipped when Node.js is unavailable.
